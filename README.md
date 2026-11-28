@@ -12,9 +12,15 @@ The release APK is about 1 MB (mostly the bundled Material Symbols font), and it
 2. Open it (from the download notification, or Files → Downloads). The first time, Android asks to let
    your browser install apps: tap **Settings**, switch on **Allow from this source**, go back, and tap
    **Install**.
-3. If Play Protect steps in, it's because TabDesk isn't on the Play Store, so Google hasn't seen it before.
-   If it recommends a scan, tap **Scan app**, then **Install** once it says the app looks safe. If it says it
-   doesn't recognise the app, tap **More details** → **Install anyway**.
+3. Google Play Protect steps in, because TabDesk isn't on the Play Store:
+   - **App scan recommended:** tap **Scan app**, which sends TabDesk to Google to check.
+   - **Harmful app blocked** ("This app may be harmful"): tap **More details**, then **Install anyway**. This
+     is what Google's scan says about TabDesk at the moment (checked with version 1.7.0). Play Protect doesn't
+     say why, but TabDesk can do things that harmful apps also do: install its own updates, and, once you set
+     up the helper, run commands through Android's wireless debugging. What TabDesk does with them is all in
+     this repository's source.
+   - **Looks safe:** tap **Install**. If it says it doesn't recognise the app, tap **More details** →
+     **Install anyway**.
 4. Tap **Open** when it has installed (or TabDesk's icon among your apps). Android asks "Set TabDesk as
    your default home app?": choose **TabDesk**, then **Set as default**.
 5. Optional, to have the taskbar show the apps that are running: open TabDesk's icon again (once TabDesk is
@@ -24,8 +30,9 @@ The release APK is about 1 MB (mostly the bundled Material Symbols font), and it
 **Updating:** once a day TabDesk asks GitHub whether there's a new version, and the Start menu says when
 there is: tap that, then **Update** (or Customize → About → **Check for updates**). The first time, Android
 asks you to switch on **Allow from this source** for TabDesk; with the helper set up, TabDesk does that
-itself. Play Protect may ask to scan it, as above. Versions 1.0.1 and older can't do this yet: download the
-new `.apk` and open it, as when installing. Your setup is kept either way.
+itself. Play Protect may step in here too, as above (More details → Install anyway). Versions 1.0.1 and
+older can't do this yet: download the new `.apk` and open it, as when installing. Your setup is kept either
+way.
 
 **Going back:** Settings → Apps → Default apps → Home app, and pick the one you had.
 
