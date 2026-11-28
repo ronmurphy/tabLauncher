@@ -5,17 +5,18 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageInstaller
-import android.net.Uri
-import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
+import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.util.Log
 import dev.tabdesk.customize.Customize
 import dev.tabdesk.helper.Adb
+import dev.tabdesk.helper.AdbKey
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -26,9 +27,10 @@ import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 /**
- * Updates from TabDesk's releases on GitHub: asks for the latest release, downloads its APK, checks it, and has
- * Android install it. Android 12 and later let an app update itself without asking each time, once it may install
- * apps ("Install unknown apps"), which the helper can allow by itself.
+ * Updates from TabDesk's releases on GitHub: asks for the latest release, downloads its APK, checks it, and saves it
+ * in the Download folder. With the helper set up, TabDesk installs it from there through the tablet's own wireless
+ * debugging, as a computer would; otherwise the user taps it in Files. TabDesk doesn't ask to install apps itself
+ * (REQUEST_INSTALL_PACKAGES): Play Protect blocks a sideloaded app that does as harmful.
  */
 object Updates {
     private const val REPO = "ronmurphy/tabLauncher"
@@ -40,7 +42,8 @@ object Updates {
 
     class Release(val version: String, val notes: String, val apk: String, val size: Long, val sha256: String?)
 
-    enum class State { IDLE, CHECKING, LATEST, AVAILABLE, NEEDS_PERMISSION, DOWNLOADING, INSTALLING, FAILED }
+    /** SAVED: in the Download folder, for the user to open in Files. */
+    enum class State { IDLE, CHECKING, LATEST, AVAILABLE, DOWNLOADING, INSTALLING, SAVED, FAILED }
 
     var state = State.IDLE; private set
     /** The newer release the last check found. */
@@ -49,6 +52,8 @@ object Updates {
     var problem: String? = null; private set
     /** Percent downloaded, in steps of 10. */
     var progress = 0; private set
+    /** SAVED: its name in the Download folder. */
+    var savedAs: String? = null; private set
     /** Told on the main thread whenever any of the above changes. */
     var onChange: (() -> Unit)? = null
 
@@ -101,10 +106,9 @@ object Updates {
         }
     }
 
-    /** When TabDesk comes to the front: carries on after "Install unknown apps" was allowed, or the daily check. */
+    /** When TabDesk comes to the front: the daily check. */
     fun resumed(act: HomeActivity) {
-        if (state == State.NEEDS_PERMISSION && act.packageManager.canRequestPackageInstalls()) update(act)
-        else if (Prefs.autoUpdates && System.currentTimeMillis() - Prefs.updateChecked > 24 * HOUR) check(act, quiet = true)
+        if (Prefs.autoUpdates && System.currentTimeMillis() - Prefs.updateChecked > 24 * HOUR) check(act, quiet = true)
     }
 
     private fun connect(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -161,25 +165,30 @@ object Updates {
 
     // ------------------------------------------------------------ updating
 
-    /** Downloads the available release, checks it, and installs it. */
+    /** Downloads the available release, checks it, saves it in Download, and installs it through the helper if set up. */
     fun update(act: HomeActivity) {
         val r = available ?: return
         if (busy) return
         val app = act.applicationContext
-        if (!app.packageManager.canRequestPackageInstalls() && !Adb.canSwitch(app)) { askToInstall(act); return }
         progress = 0
         set(State.DOWNLOADING)
         worker.execute {
             try {
-                val apk = download(app, r)
-                if (!app.packageManager.canRequestPackageInstalls()) {
-                    // With the helper set up, TabDesk can allow itself to install apps, as Settings' switch would.
-                    runCatching { Adb.use(app) { it.shell("appops set ${app.packageName} REQUEST_INSTALL_PACKAGES allow") } }
-                    if (!app.packageManager.canRequestPackageInstalls()) { main.post { askToInstall(act) }; return@execute }
-                }
+                val name = try { save(app, download(app, r)) } finally { File(app.cacheDir, "update").deleteRecursively() }
                 Prefs.updatingTo = r.version   // before Android ends TabDesk to replace it
-                main.post { set(State.INSTALLING) }
-                install(app, apk)
+                if (AdbKey.load(app) != null && (Adb.canSwitch(app) || Adb.wirelessOn(app))) {
+                    main.post { set(State.INSTALLING) }
+                    val answer = try { installWithHelper(app, name) } catch (e: Exception) { Log.i(TAG, "not through the helper: $e"); "" }
+                    if (answer.contains("Success")) return@execute   // Android ends TabDesk any moment now
+                    Regex("""Failure \[([^\]]+)]""").find(answer)?.let {
+                        // Files couldn't install it either.
+                        Prefs.updatingTo = null
+                        removeSaved(app)
+                        main.post { set(State.FAILED, failure(it.groupValues[1])) }
+                        return@execute
+                    }
+                }
+                main.post { savedAs = name; set(State.SAVED) }
             } catch (e: Exception) {
                 Log.w(TAG, "update failed", e)
                 main.post { set(State.FAILED, reason(e)) }
@@ -187,15 +196,9 @@ object Updates {
         }
     }
 
-    /** Android's "Install unknown apps" switch for TabDesk. Coming back with it on, the update carries on ([resumed]). */
-    private fun askToInstall(act: HomeActivity) {
-        set(State.NEEDS_PERMISSION)
-        act.safeStart(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${act.packageName}")))
-    }
-
     private fun download(ctx: Context, r: Release): File {
         val dir = File(ctx.cacheDir, "update").apply { deleteRecursively(); mkdirs() }
-        val f = File(dir, "TabDesk-${r.version}.apk")
+        val f = File(dir, "TabDesk-${r.version.filter { it.isLetterOrDigit() || it in ".-" }}.apk")
         val c = connect(r.apk)
         try {
             if (c.responseCode != 200) throw Problem("The download didn’t start (GitHub answered ${c.responseCode})")
@@ -225,52 +228,77 @@ object Updates {
         return f
     }
 
-    private fun install(ctx: Context, apk: File) {
-        val installer = ctx.packageManager.packageInstaller
-        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
-            setAppPackageName(ctx.packageName)
-            setSize(apk.length())
-            // An app updating itself may skip Android's "Do you want to update?" (Android 12 and later).
-            setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+    private fun downloads() = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+
+    /**
+     * Copies the checked [apk] into the Download folder, where the shell (for the helper) and Files can open it.
+     * Returns its name there: Android adds " (1)" when another app's file has the name.
+     */
+    private fun save(ctx: Context, apk: File): String {
+        removeSaved(ctx)
+        val cr = ctx.contentResolver
+        val uri = cr.insert(downloads(), ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, apk.name)
+            put(MediaStore.MediaColumns.MIME_TYPE, "application/vnd.android.package-archive")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }) ?: throw Problem("It couldn’t be saved in Download")
+        try {
+            (cr.openOutputStream(uri) ?: throw Problem("It couldn’t be saved in Download")).use { out ->
+                apk.inputStream().use { it.copyTo(out) }
+            }
+            cr.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            return cr.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: apk.name
+        } catch (e: Exception) {
+            runCatching { cr.delete(uri, null, null) }
+            throw e
         }
-        val id = installer.createSession(params)
-        installer.openSession(id).use { s ->
-            s.openWrite("TabDesk.apk", 0, apk.length()).use { out -> apk.inputStream().use { it.copyTo(out) }; s.fsync(out) }
-            val answer = PendingIntent.getBroadcast(ctx, id, Intent(ctx, UpdateReceiver::class.java),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)   // mutable: Android adds the result
-            s.commit(answer.intentSender)
-        }
-        Log.i(TAG, "installing ${apk.name}")
     }
 
-    /** Android's answer, when it isn't simply TabDesk restarting as the new version. */
-    internal fun installAnswer(ctx: Context, status: Int, message: String?) {
-        Log.i(TAG, "install: $status $message")
-        when (status) {
-            PackageInstaller.STATUS_SUCCESS -> {}   // TabDesk is replaced and restarts as the new version
-            PackageInstaller.STATUS_PENDING_USER_ACTION -> {}   // Android is asking; it answers again after
-            else -> {
-                Prefs.updatingTo = null
-                set(State.FAILED, when (status) {
-                    PackageInstaller.STATUS_FAILURE_ABORTED -> "The update was cancelled"
-                    PackageInstaller.STATUS_FAILURE_STORAGE -> "There isn’t enough space on the tablet"
-                    PackageInstaller.STATUS_FAILURE_BLOCKED -> "Android blocked it" + (message?.let { " ($it)" } ?: "")
-                    else -> "Android didn’t install it" + (message?.let { " ($it)" } ?: "")
-                })
-            }
-        }
+    /** Deletes the updates TabDesk saved in Download: only its own, never one the user downloaded. */
+    private fun removeSaved(ctx: Context) = runCatching {
+        ctx.contentResolver.delete(downloads(),
+            "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? AND ${MediaStore.MediaColumns.OWNER_PACKAGE_NAME} = ?",
+            arrayOf("TabDesk-%.apk", ctx.packageName))
+    }.onFailure { Log.w(TAG, "couldn't remove the saved update", it) }
+
+    /** `pm install`, as the shell user, as a computer's `adb install` would. Returns what it said. */
+    private fun installWithHelper(ctx: Context, name: String): String {
+        if (!name.matches(Regex("""[A-Za-z0-9._ ()-]+"""))) throw Problem("Unexpected name $name")
+        @Suppress("DEPRECATION")
+        val path = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), name).path
+        Log.i(TAG, "installing $name through the helper")
+        // Piped in, as `adb install` streams it: Android's package manager can't open a file in Download itself.
+        return Adb.use(ctx) {
+            it.shell("f='$path'; cat \"\$f\" | pm install -r -S \$(stat -c %s \"\$f\") 2>&1", timeoutMs = 120_000)
+        }.trim().also { Log.i(TAG, "pm install: $it") }
+    }
+
+    /** `pm install`'s failure, in words. */
+    private fun failure(code: String) = when {
+        code.startsWith("INSTALL_FAILED_INSUFFICIENT_STORAGE") -> "There isn’t enough space on the tablet"
+        code.startsWith("INSTALL_FAILED_UPDATE_INCOMPATIBLE") -> "It isn’t signed like this TabDesk"
+        else -> "Android didn’t install it ($code)"
+    }
+
+    /** Files, at the Download folder, where the user taps the saved update. Not Android's Downloads list: from there,
+     *  Android would ask TabDesk's permission to install, which it doesn't have. */
+    fun openDownloadFolder(act: HomeActivity) {
+        val uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:${Environment.DIRECTORY_DOWNLOADS}")
+        act.safeStart(Intent(Intent.ACTION_VIEW).setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR))
     }
 
     /** At TabDesk's start: after an update, say so and tidy up. */
     fun afterStart(act: HomeActivity) {
         val to = Prefs.updatingTo ?: return
-        if (state == State.INSTALLING) return   // only the screen was rebuilt; still installing
+        if (state == State.INSTALLING || state == State.SAVED) return   // only the screen was rebuilt
+        if (newer(to, current(act))) return   // not installed yet: it may still be waiting in Download
         Prefs.updatingTo = null
-        File(act.cacheDir, "update").deleteRecursively()
-        if (current(act) == to) {
-            act.getSystemService(NotificationManager::class.java).cancel(NOTIFY_ID)
-            act.toast("TabDesk updated to $to")
-        }
+        val app = act.applicationContext
+        worker.execute { removeSaved(app) }
+        act.getSystemService(NotificationManager::class.java).cancel(NOTIFY_ID)
+        if (current(act) == to) act.toast("TabDesk updated to $to")
     }
 
     /** "TabDesk is updated": tapping it goes back to TabDesk, when Android showed another home screen instead. */
@@ -319,21 +347,5 @@ class UpdatedReceiver : BroadcastReceiver() {
                 if (!viaHelper) Updates.notifyUpdated(app, to)
             } finally { done.finish() }
         }
-    }
-}
-
-/** Android's answer to an update TabDesk asked it to install. */
-class UpdateReceiver : BroadcastReceiver() {
-    override fun onReceive(ctx: Context, intent: Intent) {
-        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
-        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            // Android wants the user to confirm (some makers' Android always does, or TabDesk may not skip it).
-            @Suppress("DEPRECATION")
-            val confirm = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
-                else intent.getParcelableExtra(Intent.EXTRA_INTENT)
-            try { confirm?.let { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
-            catch (e: Exception) { Log.w("TabDeskUpdates", "couldn't ask", e) }
-        }
-        Updates.installAnswer(ctx, status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
     }
 }

@@ -28,11 +28,12 @@ The release APK is about 1 MB (mostly the bundled Material Symbols font), and it
    On OnePlus, Oppo, realme and Xiaomi tablets there's one extra switch, and the page says where.
 
 **Updating:** once a day TabDesk asks GitHub whether there's a new version, and the Start menu says when
-there is: tap that, then **Update** (or Customize → About → **Check for updates**). The first time, Android
-asks you to switch on **Allow from this source** for TabDesk; with the helper set up, TabDesk does that
-itself. Play Protect may step in here too, as above (More details → Install anyway). Versions 1.0.1 and
-older can't do this yet: download the new `.apk` and open it, as when installing. Your setup is kept either
-way.
+there is: tap that, then **Update** (or Customize → About → **Check for updates**). With the helper set up,
+TabDesk installs it by itself. Without the helper, TabDesk saves it in your Download folder: tap **Open
+Files**, then the `TabDesk-….apk` there, and **Update**. The first time, Android asks you to let Files
+install apps (**Settings**, switch on **Allow from this source**, go back), and Play Protect may step in, as
+above. Versions 1.0.1 and older can't do this yet: download the new `.apk` and open it, as when installing.
+Your setup is kept either way.
 
 **Going back:** Settings → Apps → Default apps → Home app, and pick the one you had.
 

@@ -37,33 +37,52 @@ internal object Adb {
 
     /**
      * Connects and runs [block]. If wireless debugging is off and TabDesk may switch it, it's switched on for the
-     * moment (and back off afterwards when [restore]). Blocks: call off the main thread.
+     * moment, and the last [use] running switches it back off (when [restore]). Blocks: call off the main thread.
      */
     fun <T> use(ctx: Context, restore: Boolean = true, block: (AdbLink) -> T): T {
         val (key, cert) = AdbKey.load(ctx) ?: throw Problem("TabDesk isn't paired yet")
-        users.incrementAndGet()
-        val wasOn = wirelessOn(ctx)
-        if (!wasOn) {
-            if (!canSwitch(ctx)) { users.decrementAndGet(); throw Problem("Wireless debugging is off") }
-            setWireless(ctx, true)
-            Log.i(TAG, "switched wireless debugging on")
+        val justSwitchedOn: Boolean
+        synchronized(lock) {
+            val alone = users.incrementAndGet() == 1
+            if (alone && leftOn(ctx).delete() && wirelessOn(ctx)) {
+                // A TabDesk that ended in the middle of a use (its own update ends it) couldn't switch it back off.
+                switched = true
+                Log.i(TAG, "wireless debugging was left on by TabDesk before it restarted")
+            }
+            justSwitchedOn = !wirelessOn(ctx)
+            if (justSwitchedOn) {
+                if (!canSwitch(ctx)) { users.decrementAndGet(); throw Problem("Wireless debugging is off") }
+                setWireless(ctx, true)
+                switched = true
+                Log.i(TAG, "switched wireless debugging on")
+            }
+            if (switched) try { leftOn(ctx).let { it.parentFile?.mkdirs(); it.createNewFile() } } catch (_: Exception) {}
         }
         try {
             val t = SystemClock.elapsedRealtime()
-            return open(ctx, key, cert, justSwitchedOn = !wasOn).use { link ->
+            return open(ctx, key, cert, justSwitchedOn).use { link ->
                 Log.i(TAG, "connected in ${SystemClock.elapsedRealtime() - t} ms")
                 block(link)
             }
         } finally {
-            // Switching it off stops adb altogether unless USB debugging is on, which would end the helper too.
-            try {
-                if (!wasOn && restore && usbOn(ctx)) { setWireless(ctx, false); Log.i(TAG, "switched wireless debugging back off") }
-            } finally { users.decrementAndGet() }
+            synchronized(lock) {
+                if (users.decrementAndGet() == 0 && switched) {
+                    switched = false
+                    // Switching it off stops adb altogether unless USB debugging is on, which would end the helper too.
+                    if (restore && usbOn(ctx)) { setWireless(ctx, false); Log.i(TAG, "switched wireless debugging back off") }
+                    leftOn(ctx).delete()
+                }
+            }
         }
     }
 
     /** How many [use]s are running: their own switching isn't the user's. */
     private val users = AtomicInteger(0)
+    private val lock = Any()
+    /** TabDesk switched wireless debugging on for the [use]s running now. */
+    private var switched = false
+    /** There while [switched], so a TabDesk ended meanwhile knows to switch it back off after it restarts. */
+    private fun leftOn(ctx: Context) = File(ctx.noBackupFilesDir, "adb/left-on")
     private val watching = AtomicBoolean(false)
     private val noting = AtomicBoolean(false)
 

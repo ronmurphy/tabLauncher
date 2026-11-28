@@ -19,9 +19,8 @@
     <!-- Running apps on the taskbar: TabDesk talks to the tablet's own wireless debugging (on 127.0.0.1).
          Also checking GitHub for a newer TabDesk and downloading it. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Installing TabDesk's own updates (Customize → About), the second without asking each time. -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <!-- No REQUEST_INSTALL_PACKAGES: Play Protect blocks a sideloaded app that asks for it as harmful. TabDesk's
+         updates are installed by the helper (as the shell user), or by the user from Files (Updates.kt). -->
     <!-- The helper's setup checks that Wi-Fi is connected (wireless debugging needs it). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Pairing with wireless debugging: the code is typed into TabDesk's notification. -->
@@ -203,9 +202,6 @@
             android:name=".helper.PairCodeReceiver"
             android:exported="false" />
         <!-- Android's answer when TabDesk installs its own update. -->
-        <receiver
-            android:name=".UpdateReceiver"
-            android:exported="false" />
         <!-- After TabDesk's own update: back to the front if Android showed another home screen meanwhile. -->
         <receiver
             android:name=".UpdatedReceiver"

@@ -20,12 +20,13 @@ internal fun Page.about() {
         State.CHECKING -> noteWithButton("Asking GitHub for the newest version…", button("Checking…", true, enabled = false) {})
         State.LATEST -> noteWithButton("TabDesk $mine is the newest version.", button("Check again", false) { u.check(act) })
         State.AVAILABLE -> noteWithButton("TabDesk ${r?.version} is available. You have $mine.", button("Update", true) { u.update(act) })
-        State.NEEDS_PERMISSION -> noteWithButton("Android needs your OK first: switch on “Allow from this source” for TabDesk, " +
-            "then come back here and the update carries on.", button("Open", true) { u.update(act) })
         State.DOWNLOADING -> noteWithButton("Downloading TabDesk ${r?.version}… ${u.progress}%",
             button("Updating…", true, enabled = false) {})
         State.INSTALLING -> noteWithButton("Installing. TabDesk closes for a moment and comes back as ${r?.version}.",
             button("Updating…", true, enabled = false) {})
+        State.SAVED -> noteWithButton("TabDesk ${r?.version} is in your Download folder. To install it, open Files, tap " +
+            "${u.savedAs}, then Install. If Android asks, let Files install apps (Settings, then Allow from this source), " +
+            "and go back.", button("Open Files", true) { u.openDownloadFolder(act) })
         State.FAILED -> noteWithButton("That didn’t work: ${u.problem}.",
             button("Try again", true) { if (r != null) u.update(act) else u.check(act) })
     }
@@ -36,8 +37,8 @@ internal fun Page.about() {
     add(switchRow(act, "Check automatically", Prefs.autoUpdates) { Prefs.autoUpdates = it },
         llp(MATCH, WRAP).apply { topMargin = act.dp(14) })
     addNote("Once a day, TabDesk asks GitHub for its newest version number and lets you know when there’s a new one. " +
-        "Nothing about you or this tablet is sent. Updating needs “Install unknown apps” allowed for TabDesk once; " +
-        "if the helper is set up, TabDesk allows that itself.")
+        "Nothing about you or this tablet is sent. With the helper set up, TabDesk installs updates itself; without it, " +
+        "it saves them in your Download folder for you to open in Files.")
 
     section("TabDesk")
     noteWithButton("Version $mine. Every version and what changed in it is on GitHub.",

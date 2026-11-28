@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
+import android.os.SystemClock
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.DataInputStream
@@ -39,21 +40,24 @@ internal class AdbLink private constructor(private val sock: Socket) : Closeable
     private val out = sock.getOutputStream()
     private var nextId = 1
 
-    /** Runs [command] as the shell user and returns what it printed. */
-    fun shell(command: String): String {
+    /** Runs [command] as the shell user and returns what it printed; [timeoutMs] is the longest it may stay quiet. */
+    fun shell(command: String, timeoutMs: Int = 15_000): String {
         val local = nextId++
         send(out, OPEN, local, 0, "shell:$command\u0000".toByteArray())
         val text = ByteArrayOutputStream()
-        while (true) {
-            val m = receive(inp)
-            trace?.invoke("got ${tag(m.cmd)} ${m.arg0} ${m.arg1} (${m.data.size} bytes)")
-            if (m.arg1 != local) continue   // left over from an earlier command
-            when (m.cmd) {
-                WRTE -> { text.write(m.data); send(out, OKAY, local, m.arg0) }
-                CLSE -> break   // the command finished (adb doesn't expect a reply)
-                // OKAY: the command started, or our reply was taken. Nothing to do.
+        sock.soTimeout = timeoutMs
+        try {
+            while (true) {
+                val m = receive(inp)
+                trace?.invoke("got ${tag(m.cmd)} ${m.arg0} ${m.arg1} (${m.data.size} bytes)")
+                if (m.arg1 != local) continue   // left over from an earlier command
+                when (m.cmd) {
+                    WRTE -> { text.write(m.data); send(out, OKAY, local, m.arg0) }
+                    CLSE -> break   // the command finished (adb doesn't expect a reply)
+                    // OKAY: the command started, or our reply was taken. Nothing to do.
+                }
             }
-        }
+        } finally { sock.soTimeout = 15_000 }
         return text.toString(Charsets.UTF_8.name())
     }
 
@@ -168,21 +172,37 @@ internal const val ADB_CONNECT = "_adb-tls-connect._tcp"
 /** Advertised only while Settings shows "Pair device with pairing code". */
 internal const val ADB_PAIRING = "_adb-tls-pairing._tcp"
 
-/**
- * Finds this tablet's wireless-debugging port, which changes each time wireless debugging is switched on, from
- * the service it advertises on Wi-Fi. Null if it isn't on (or there's no Wi-Fi). Blocks: call off the main thread.
- */
 /** Whether something listens at [port] on this tablet, where wireless debugging does. */
 private fun answers(port: Int) = try {
     Socket().use { it.connect(InetSocketAddress("127.0.0.1", port), 500) }; true
 } catch (_: Exception) { false }
 
+/**
+ * Finds this tablet's wireless-debugging port, which changes each time wireless debugging is switched on, from
+ * the service it advertises on Wi-Fi. Null if it isn't on (or there's no Wi-Fi). Blocks: call off the main thread.
+ */
 internal fun findAdbPort(ctx: Context, service: String = ADB_CONNECT, timeoutMs: Long = 6000, log: (String) -> Unit = {}): Int? {
     val nsd = ctx.getSystemService(NsdManager::class.java) ?: return null
     val mine = (NetworkInterface.getNetworkInterfaces()?.toList() ?: emptyList())
         .flatMap { it.inetAddresses.toList() }.mapNotNull { it.hostAddress?.substringBefore('%') }.toSet()
+    val deadline = SystemClock.elapsedRealtime() + timeoutMs
+    val seen = HashSet<String>()
+    // In rounds: a search tells of each name once, so when wireless debugging comes back on under its old name, a
+    // search begun a moment before only ever hears the old port. A new round hears what's announced now.
+    while (true) {
+        val left = deadline - SystemClock.elapsedRealtime()
+        if (left <= 0) return null
+        val port = searchAdb(nsd, service, mine, minOf(left, 3000), seen, log)
+        if (port != null) return port.takeIf { it > 0 }
+    }
+}
+
+/** One round of [findAdbPort]: the port, -1 if searching failed, or null if it's not found in [timeoutMs]. */
+private fun searchAdb(nsd: NsdManager, service: String, mine: Set<String>, timeoutMs: Long, seen: MutableSet<String>,
+                      log: (String) -> Unit): Int? {
     var port: Int? = null
     val done = CountDownLatch(1)
+    fun once(line: String) { synchronized(seen) { if (seen.add(line)) log(line) } }
     val discovery = object : NsdManager.DiscoveryListener {
         override fun onServiceFound(info: NsdServiceInfo) {
             @Suppress("DEPRECATION")
@@ -192,19 +212,19 @@ internal fun findAdbPort(ctx: Context, service: String = ADB_CONNECT, timeoutMs:
                     val hosts = (if (Build.VERSION.SDK_INT >= 34) r.hostAddresses else listOfNotNull(r.host))
                         .mapNotNull { it.hostAddress?.substringBefore('%') }
                     val ours = hosts.any { it in mine }
-                    log("found ${r.serviceName} at $hosts:${r.port}${if (ours) " (this tablet)" else ""}")
+                    once("found ${r.serviceName} at $hosts:${r.port}${if (ours) " (this tablet)" else ""}")
                     // Just after wireless debugging is switched off and on, its old announcement can still be listed
                     // beside the new one: only a port that answers is the real one.
                     if (ours && answers(r.port)) { port = r.port; done.countDown() }
-                    else if (ours) log("port ${r.port} doesn't answer: an old announcement")
+                    else if (ours) once("port ${r.port} doesn't answer: an old announcement")
                 }
-                override fun onResolveFailed(r: NsdServiceInfo, error: Int) { log("couldn't resolve ${r.serviceName}: $error") }
+                override fun onResolveFailed(r: NsdServiceInfo, error: Int) { once("couldn't resolve ${r.serviceName}: $error") }
             })
         }
         override fun onServiceLost(info: NsdServiceInfo) {}
         override fun onDiscoveryStarted(type: String) {}
         override fun onDiscoveryStopped(type: String) {}
-        override fun onStartDiscoveryFailed(type: String, error: Int) { log("discovery failed: $error"); done.countDown() }
+        override fun onStartDiscoveryFailed(type: String, error: Int) { log("discovery failed: $error"); port = -1; done.countDown() }
         override fun onStopDiscoveryFailed(type: String, error: Int) {}
     }
     nsd.discoverServices(service, NsdManager.PROTOCOL_DNS_SD, discovery)
