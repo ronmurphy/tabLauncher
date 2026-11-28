@@ -225,7 +225,9 @@ class Taskbar(private val act: HomeActivity) : LinearLayout(act) {
         val mine = AgentPerson.pkg == pkg
         val look = if (mine) AgentPerson.look(act, app) else dev.tabdesk.people.PixelPeople.get(act).defaultLook(pkg, "unknown", app.firstOrNull())
         val pose = if (mine) AgentPerson.pose(Agent.control) else "think"
-        agentPerson.show(look, pose)
+        // Its moving parts' clock, from the name its default look comes from (DroidACP uses the chat's tab).
+        val seed = AgentPerson.who?.name?.takeIf { mine } ?: pkg
+        agentPerson.show(look, pose, dev.tabdesk.people.PixelPeople.phaseOf(seed))
         val who = AgentPerson.who?.takeIf { mine }
         val name = who?.name?.let { n -> n + (who.model?.let { " ($it)" } ?: "") + ", through $app" } ?: app
         agentPerson.contentDescription = "$name: " + (if (mine) AgentPerson.doing(Agent.control) else "using the tablet")

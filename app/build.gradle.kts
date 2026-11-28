@@ -57,6 +57,11 @@ kotlin {
     compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 
+// Tests only (src/test: the Pixel People's reader, held to DroidACP's); nothing of it goes into the app.
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+}
+
 // Copies installed before TabDesk had its own key were signed with the debug key. signing/lineage.bin is Android's
 // proof that the debug key handed over to the release key, so those copies can update in place and keep their data.
 // AGP can't add it itself, so the finished APK is signed again with it.
