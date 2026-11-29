@@ -28,7 +28,7 @@ refused (`apk_not_allowed`). The folder tools are off until the user sets up the
 agent use the TabDeskAgent folder" in Customize → Agent.
 
 Tool list version 4 (`key` `minimise_all`, asked for by the user through DroidACP for a phrase that takes a picture)
-was built on 2026-11-27 and passed on the emulator with the test caller: `acting_off` with the switch off; two
+was built on 2026-11-27 for TabDesk 1.7.1 and passed on the emulator with the test caller: `acting_off` with the switch off; two
 floating windows minimised; "Nothing to minimise" the second time, with nothing brought back; Show desktop
 bringing both back in order; and `paused` after a real touch on an allowed app.
 
@@ -56,7 +56,7 @@ DroidACP passes the MCP messages through without reading their contents. This do
     `acting_off`, so the host's fixed copy never has to change when the user flips the switch.
   - 3 (TabDesk 1.7.0, plan T13): adds the shared folder (`folder_list`, `folder_read`, `folder_write`), for
     the agent's host only, never shown to the agent. See [tool list 3](#tool-list-version-3-the-shared-folder).
-  - 4 (built 2026-11-27, at the user's ask through DroidACP): `key` gains `minimise_all`, which minimises every
+  - 4 (TabDesk 1.7.1, built 2026-11-27 at the user's ask through DroidACP): `key` gains `minimise_all`, which minimises every
     window on screen, like the taskbar's Show desktop button, but never brings any back. See [`key`](#key). A
     tablet with an older list answers it with `bad_arguments` ("key is back, home or enter.").
 

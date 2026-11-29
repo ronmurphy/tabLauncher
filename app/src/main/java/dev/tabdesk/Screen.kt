@@ -91,8 +91,9 @@ class AwakeTile : TileService() {
         if (!ScreenTimeout.canWrite(this)) {
             // First use: Android needs the user to allow TabDesk to change the timeout.
             val i = ScreenTimeout.permissionIntent(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            // The Intent form throws only on Android 14 and newer, which take the PendingIntent above.
             if (Build.VERSION.SDK_INT >= 34) startActivityAndCollapse(PendingIntent.getActivity(this, 0, i, PendingIntent.FLAG_IMMUTABLE))
-            else @Suppress("DEPRECATION") startActivityAndCollapse(i)
+            else @Suppress("DEPRECATION", "StartActivityAndCollapseDeprecated") startActivityAndCollapse(i)
             return
         }
         ScreenTimeout.toggleAwake(this)
