@@ -11,7 +11,8 @@ that says what it's doing.
 - **TabDesk's half** is released in TabDesk 1.8.0: `PeopleLink`, `PeopleState`, `PersonItem`, and the AIDL in
   `app/src/main/aidl/com/droidacp/people/`. It passed on the emulator for the link's own states (DroidACP not
   installed, or without `PeopleService`), and for DroidACP's states fed in by the debug build's broadcast.
-- **DroidACP's half,** `PeopleService`, was built the same morning, for the DroidACP after 0.1.125.
+- **DroidACP's half,** `PeopleService`, was built the same morning. It comes in DroidACP 0.1.126, its first release
+  with it.
 - **Both halves passed end to end** on the emulator (Android 16), with release-signed test builds of TabDesk and
   DroidACP 0.1.126, run by DroidACP's agent:
   - the room before DroidACP ever ran, then the real `watch`, accepted by DroidACP's key check;
@@ -22,6 +23,9 @@ that says what it's doing.
   - `install -r` of DroidACP with the desktop in front: back by itself;
   - 40 tool calls 30 ms apart: the last state always arrived;
   - the desktop's person pixel for pixel the same as DroidACP's.
+- **On the tablet** (2026-11-29), with TabDesk 1.8.0 and DroidACP 0.1.128, both released: the item showed the chat
+  open in DroidACP at the laptop, in step with DroidACP's strip, with all three lines (the chat and agent, "running a
+  command", and the tool's title).
 
 ```
 DroidACP's open chat  ──(watch / onChanged, Binder)──▶  TabDesk's desktop: the Pixel Person item
