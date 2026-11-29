@@ -43,7 +43,7 @@ Your setup is kept either way.
 | Taskbar ◉ | tap / long-press | Start menu / Customize |
 | Empty desktop | swipe up / swipe down | Start menu / Android's notification panel |
 | Empty desktop | double-tap | lock the screen (needs Accessibility → **TabDesk screen lock**; the first double-tap explains) |
-| Empty desktop | long-press | Add widget · Add Folder View · Arrange icons · Wallpaper · Customize |
+| Empty desktop | long-press | Add widget · Add Folder View · Add Pixel Person · Arrange icons · Wallpaper · Customize |
 | Any app (desktop, taskbar, Start) | tap | open |
 | | long-press | app shortcuts, **open in floating window**, **always open floating** (toggle: a normal tap then opens it floating), pin/unpin taskbar, add/remove desktop, rename, hide (Start), info, uninstall |
 | Recent app on the taskbar (no helper) | long-press → Remove from taskbar | hidden until you next open that app |
@@ -58,6 +58,7 @@ Your setup is kept either way.
 | Taskbar widgets button (left of the battery) | tap | the **widget dock**: widgets and Folder Views in a panel at the right, kept off the desktop. **+** adds one; drag its left edge to make it wider; long-press an item for Resize (drag the bar under it) · Move up / down · Move to the desktop · Remove. Opens above floating windows; a tap outside closes it |
 | Folder View (one icon) | tap / rest the mouse on it / long-press | a folder's files in a popup (moving the mouse away closes it) / the same / New folder · Newest first · Show another folder · Rename · Show as a panel · Move to the dock · Remove. Needs Android's **All files access**, which the first Folder View asks you to turn on |
 | Folder View (panel, or in the dock) | tap a file / middle-click / long-press it | open it / open it in a floating window / Open · Open in a window · Open with · Share · Rename · Delete; long-press **and move** drags the file into another app, or onto another Folder View or TabDesk Files (Move here / Copy here); files dragged in from other apps are copied in. On the desktop, long-press the panel's title, empty space or edge **and move** to move the panel. The two buttons at the top right of a desktop panel open its folder in TabDesk Files and show it as an icon (Show as a panel brings it back at the same size) |
+| **Pixel Person** (empty desktop → long-press → Add Pixel Person) | tap / long-press | open DroidACP / Show the chat's name · Show what it's doing · Open DroidACP · Resize · Remove; long-press **and move** moves it. It shows the chat that's open in DroidACP as its Pixel Person, big and moving, in the clothes its agent chose and doing what it's doing (reading, writing, painting, asleep…), with the chat's name and what it's doing under it, each with its switch. It needs a DroidACP newer than 0.1.125, which has its own switch in Session settings → TabDesk's desktop; until then, and whenever there's no chat to show, it shows an empty room and says why. How the two apps talk: [docs/people-link.md](docs/people-link.md) |
 | **TabDesk Files** (in Start, or a Folder View's long-press menu → Open in TabDesk Files) | tap | a file manager in a window of its own, which floats like any app: places at the left (under ☰ when the window is narrow), with your Folder Views' folders among them; Back, Up, the path (tap a part of it to go there), search in this folder, grid or list, and ⋮ for New folder · Paste here · Select all · sort by name / newest / largest · show hidden files · Put this folder on the desktop or in the dock |
 | A file or folder in TabDesk Files | tap / middle-click / long-press | open it / open it in a floating window / Open · Open in a window · Open with · Share · Select · Copy · Cut · Rename · Delete, and for a folder Put on the desktop · Put in the widget dock. With something selected, taps select more, and the top bar has Select all · Copy · Cut · Share · Delete; **Paste** at the bottom puts what you copied or cut in the folder you're in. Long-press **and move** drags files onto a folder or a Folder View (Move here / Copy here), or into another app, which gets a copy |
 | **TabDesk Tasks** (in Start; needs the helper) | tap an app | what's running, in a window of its own: CPU, memory and battery at the top, then each app's share of the CPU over the last moment and the memory it uses, busiest first (the button at the top right sorts by memory instead). Tap an app for Open · Close its windows · App info (Force stop is there). TabDesk's own row is the home screen, Files and the helper together. Without the helper it says so, with a button to set it up |
@@ -269,8 +270,10 @@ adb shell cmd package set-home-activity com.zui.launcher/.drawer.DrawerLauncher
 - `TasksActivity.kt`: TabDesk Tasks, the what's-running window. It runs in the home screen's process (it needs
   the helper connection) but in a task of its own, and asks the helper for a sample every few seconds while
   it's on screen
-- `Desktop.kt`: snap-to-grid desktop (icons, shortcuts, widgets), drag & drop, widget resize
-- `DesktopItem.kt`: what's on the desktop (apps, shortcuts, widgets, folders) and how it's saved
+- `Desktop.kt`: snap-to-grid desktop (icons, shortcuts, widgets, Folder Views, the Pixel Person), drag & drop, resize
+- `DesktopItem.kt`: what's on the desktop (apps, shortcuts, widgets, folders, Folder Views, the Pixel Person) and how
+  it's saved
+- `PersonItem.kt`: the desktop's Pixel Person: DroidACP's open chat, big, with its two switches
 - `Shell.kt`: taskbar (pins, battery, clock) and Start menu (A–Z list, search, footer)
 - `Widgets.kt`: AppWidgetHost, bind/configure flow, picker
 - `Overlays.kt`: context menus, dialogs, rename prompt; with floating windows on screen they go in a window
@@ -324,7 +327,12 @@ adb shell cmd package set-home-activity com.zui.launcher/.drawer.DrawerLauncher
 
 - `PixelPeople.kt`: reads `assets/people/sprites.txt` (DroidACP's file, copied as it is) and draws a person
   in a pose, 32 x 32 pixels, and the bar in its agent's colours; keep it in step with DroidACP's
-- `PersonView.kt`: one person on its bar, a whole number of screen pixels per sprite pixel, unsmoothed
+- `PersonView.kt`: one person on its bar, a whole number of screen pixels per sprite pixel, unsmoothed; on the
+  taskbar it fits the height, on the desktop the whole item
+- `PeopleLink.kt`: the link to DroidACP's people service for the desktop's Pixel Person (docs/people-link.md):
+  bound only while the home screen is started and has one, never starting DroidACP, each app checking the other's
+  signing key; its AIDL is in `src/main/aidl/com/droidacp/people/`
+- `PeopleState.kt`: what DroidACP sends, cleaned (it's only drawn, never trusted), and what the item shows for it
 
 `helper/`: the running-apps helper
 

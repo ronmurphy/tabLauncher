@@ -15,8 +15,11 @@ import android.view.View
  * It moves a little, as in DroidACP (thinking dots, a rising Zzz, a blink): each moment is worked out from the clock
  * ([PixelPeople.moment]), so a clock that jumps settles at once. The clock only runs while the person is on screen
  * and moves, and never with Android's "Remove animations" on; then it's drawn still.
+ *
+ * With [fit] (the desktop's Pixel Person item), it fills the size it's given instead, centred, as large as fits both
+ * ways.
  */
-class PersonView(ctx: Context) : View(ctx) {
+class PersonView(ctx: Context, private val fit: Boolean = false) : View(ctx) {
     private var sprite: Bitmap? = null
     private var bar: Bitmap? = null
     private var key = ""
@@ -32,15 +35,18 @@ class PersonView(ctx: Context) : View(ctx) {
     private val dst = Rect()
     private val tick = Runnable { step() }
 
-    /** Draws [look] in [pose], its clock [phase] ms ahead ([PixelPeople.phaseOf]); nothing changes if none did. */
-    fun show(look: Look, pose: String, phase: Long) {
-        val k = "$look $pose $phase"
+    /**
+     * Draws [look] in [pose], its clock [phase] ms ahead ([PixelPeople.phaseOf]), with its agent's bar under it unless
+     * not [withBar]; nothing changes if none did.
+     */
+    fun show(look: Look, pose: String, phase: Long, withBar: Boolean = true) {
+        val k = "$look $pose $phase $withBar"
         if (k == key) return
         key = k
         this.look = look; this.pose = pose; this.phase = phase
         drawings.clear()
         moment = null
-        bar = PixelPeople.get(context).bar(look.agent).toBitmap()
+        bar = if (withBar) PixelPeople.get(context).bar(look.agent).toBitmap() else null
         step()
     }
 
@@ -78,21 +84,26 @@ class PersonView(ctx: Context) : View(ctx) {
     /** Sprite pixels from the top of the person to the bottom of its bar. */
     private val rows = PixelPeople.SIZE + PixelPeople.BAR_HEIGHT
 
-    private fun unit(h: Int) = (h / rows).coerceAtLeast(1)
+    /** Without a bar, a fitted person (or the room) is centred on its own height. */
+    private val tall get() = if (fit && bar == null) PixelPeople.SIZE else rows
+
+    private fun unit(w: Int, h: Int) = (if (fit) minOf(h / tall, w / PixelPeople.SIZE) else h / rows).coerceAtLeast(1)
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val h = MeasureSpec.getSize(heightSpec)
-        setMeasuredDimension(unit(h) * PixelPeople.SIZE, h)
+        if (fit) setMeasuredDimension(MeasureSpec.getSize(widthSpec), h)
+        else setMeasuredDimension(unit(0, h) * PixelPeople.SIZE, h)
     }
 
     override fun onDraw(canvas: Canvas) {
         val s = sprite ?: return
-        val u = unit(height)
-        val top = (height - rows * u) / 2
-        dst.set(0, top, PixelPeople.SIZE * u, top + PixelPeople.SIZE * u)
+        val u = unit(width, height)
+        val top = (height - tall * u) / 2
+        val left0 = if (fit) (width - PixelPeople.SIZE * u) / 2 else 0
+        dst.set(left0, top, left0 + PixelPeople.SIZE * u, top + PixelPeople.SIZE * u)
         canvas.drawBitmap(s, null, dst, paint)
         val b = bar ?: return
-        val left = (PixelPeople.SIZE - PixelPeople.BAR_WIDTH) / 2 * u
+        val left = left0 + (PixelPeople.SIZE - PixelPeople.BAR_WIDTH) / 2 * u
         dst.set(left, dst.bottom, left + PixelPeople.BAR_WIDTH * u, dst.bottom + PixelPeople.BAR_HEIGHT * u)
         canvas.drawBitmap(b, null, dst, paint)
     }

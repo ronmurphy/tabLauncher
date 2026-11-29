@@ -57,9 +57,12 @@ kotlin {
     compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 
-// Tests only (src/test: the Pixel People's reader, held to DroidACP's); nothing of it goes into the app.
+// Tests only (src/test: the Pixel People's reader, held to DroidACP's, and the people link's); nothing of it goes into
+// the app.
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    // The real org.json, for the people link's reader (PeopleStateTest): Android's own is only stubs in unit tests.
+    testImplementation("org.json:json:20240303")
 }
 
 // Copies installed before TabDesk had its own key were signed with the debug key. signing/lineage.bin is Android's

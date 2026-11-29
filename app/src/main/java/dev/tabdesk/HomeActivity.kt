@@ -74,6 +74,9 @@ class HomeActivity : TabActivity() {
     private val agentListener: () -> Unit = { taskbar.bindAgent(); Customize.refreshIf(this, Customize.AGENT) }
     /** Each call the agent makes: its Pixel Person's pose, and its name. */
     private val personListener: () -> Unit = { taskbar.bindAgent() }
+    private val peopleListener: () -> Unit = { desktop.refreshPeople() }
+    /** Between onStart and onStop: the people link is only wanted then. */
+    private var started = false
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
@@ -133,6 +136,7 @@ class HomeActivity : TabActivity() {
         dev.tabdesk.agent.Agent.init(this)
         dev.tabdesk.agent.Agent.listeners += agentListener
         dev.tabdesk.agent.AgentPerson.listeners += personListener
+        dev.tabdesk.people.PeopleLink.listeners += peopleListener
         if (Setup.ready(this)) HelperClient.ensure(this)
         Updates.onChange = updatesListener
         Updates.afterStart(this)
@@ -148,6 +152,8 @@ class HomeActivity : TabActivity() {
 
     override fun onStart() {
         super.onStart()
+        started = true
+        peopleChanged()
         widgets.startListening()
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
     }
@@ -174,6 +180,8 @@ class HomeActivity : TabActivity() {
 
     override fun onStop() {
         super.onStop()
+        started = false
+        dev.tabdesk.people.PeopleLink.want(this, false)
         // An app opened from it (or anything else) is in front: the dock is closed when you come back.
         dock.close()
         widgets.stopListening()
@@ -187,6 +195,7 @@ class HomeActivity : TabActivity() {
         HelperClient.listeners -= tasksListener
         dev.tabdesk.agent.Agent.listeners -= agentListener
         dev.tabdesk.agent.AgentPerson.listeners -= personListener
+        dev.tabdesk.people.PeopleLink.listeners -= peopleListener
         Apps.listeners -= appsListener
         Badges.listeners -= badgeListener
         WallpaperManager.getInstance(this).removeOnColorsChangedListener(wallpaperListener)
@@ -620,11 +629,37 @@ class HomeActivity : TabActivity() {
         overlays.menu(anchorOf(anchor), e, widgets.info(item)?.loadLabel(packageManager))
     }
 
+    /** A Pixel Person was added or removed: the people link is wanted while the started desktop has one. */
+    fun peopleChanged() {
+        if (started) dev.tabdesk.people.PeopleLink.want(this, desktop.hasPerson())
+    }
+
+    /** The Pixel Person's menu: the user's two switches (docs/people-link.md, Part 3), then resizing and removing. */
+    fun personMenu(item: DesktopItem, anchor: View) {
+        fun toggle(flag: Int) {
+            item.opts = item.opts xor flag
+            desktop.save()
+            desktop.refreshPeople()
+        }
+        val v = desktop.viewOf(item) as? PersonItem
+        overlays.menu(anchorOf(anchor), listOf(
+            MenuEntry("Show the chat's name", if (v?.showName != false) G.CHECK else 0) { toggle(PersonItem.HIDE_NAME) },
+            MenuEntry("Show what it's doing", if (v?.showDoing != false) G.CHECK else 0) { toggle(PersonItem.HIDE_DOING) },
+            MenuEntry.DIVIDER,
+            MenuEntry("Open DroidACP", G.WINDOW) {
+                Apps.firstOf(dev.tabdesk.people.PeopleLink.PACKAGE)?.let { launch(it, anchor) } ?: toast("DroidACP isn't installed")
+            },
+            MenuEntry("Resize", G.RESIZE) { desktop.startResize(item) },
+            MenuEntry("Remove from desktop", G.CLOSE) { desktop.remove(item) },
+        ), PersonItem.LABEL)
+    }
+
     fun desktopMenu(x: Float, y: Float, cell: IntArray) {
         closeStart()
         overlays.menu(Rect(x.toInt(), y.toInt(), x.toInt(), y.toInt()), listOf(
             MenuEntry("Add widget", G.WIDGETS) { widgets.showPicker(cell) },
             MenuEntry("Add Folder View", G.FOLDER) { addFolderView(cell) },
+            MenuEntry("Add Pixel Person", G.AGENT) { desktop.addPerson(cell) },
             MenuEntry("Arrange icons", G.GRID) { desktop.arrange() },
             MenuEntry("Wallpaper", G.IMAGE) { pickWallpaper() },
             MenuEntry("Customize", G.SLIDERS) { showSettings() },

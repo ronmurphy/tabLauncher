@@ -12,7 +12,7 @@ class DesktopItem(
     var spanX: Int = 1,
     var spanY: Int = 1,
     var label: String? = null,
-    /** FILES: FolderViews flags (e.g. newest first). */
+    /** FILES: FolderViews flags (e.g. newest first). PERSON: PersonItem's switches. */
     var opts: Int = 0,
 ) {
     /**
@@ -37,8 +37,9 @@ class DesktopItem(
     }
 
     companion object {
-        /** FILES: a Folder View; [key] is the folder's path. */
+        /** FILES: a Folder View; [key] is the folder's path. PERSON: the Pixel Person (docs/people-link.md). */
         const val APP = 0; const val WIDGET = 1; const val SHORTCUT = 2; const val FOLDER = 3; const val FILES = 4
+        const val PERSON = 5
 
         fun newId() = System.nanoTime()
 

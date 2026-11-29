@@ -79,7 +79,7 @@ class DesktopLayout(private val act: HomeActivity) : ViewGroup(act) {
 
     // ------------------------------------------------------------ content
 
-    fun reload() { items = Prefs.loadDesktop(); rebuild() }
+    fun reload() { items = Prefs.loadDesktop(); rebuild(); act.peopleChanged() }
 
     fun rebuild() {
         removeAllViews(); views.clear()
@@ -97,6 +97,9 @@ class DesktopLayout(private val act: HomeActivity) : ViewGroup(act) {
                     onDrag = { v, x, y -> startDrag(item, v, x, y) },
                     mouseDrag = false)
             } ?: return
+            DesktopItem.PERSON -> PersonItem(act, item,
+                onLong = { v -> act.personMenu(item, v) },
+                onDrag = { v, x, y -> startDrag(item, v, x, y) })
             else -> return
         }
         views[item.id] = v
@@ -117,6 +120,17 @@ class DesktopLayout(private val act: HomeActivity) : ViewGroup(act) {
     }
 
     fun addFolderView(path: String, cell: IntArray?) = add(DesktopItem(DesktopItem.newId(), DesktopItem.FILES, path), cell)
+
+    /** The Pixel Person item, 2 × 2 cells to start with. */
+    fun addPerson(cell: IntArray?) {
+        add(DesktopItem(DesktopItem.newId(), DesktopItem.PERSON, spanX = 2, spanY = 2), cell)
+        act.peopleChanged()
+    }
+
+    fun hasPerson() = items.any { it.type == DesktopItem.PERSON }
+
+    /** The Pixel Person items draw what DroidACP's people link says now. */
+    fun refreshPeople() { for (v in views.values) if (v is PersonItem) v.bind() }
 
     /** A Folder View bigger than one cell shows its files where it sits; at one cell it's an icon. */
     private fun isPanel(item: DesktopItem) = item.spanX > 1 || item.spanY > 1
@@ -181,6 +195,7 @@ class DesktopLayout(private val act: HomeActivity) : ViewGroup(act) {
         when (item.type) {
             DesktopItem.WIDGET -> act.widgets.delete(item.widgetId)
             DesktopItem.SHORTCUT -> act.unpinShortcut(item, items)
+            DesktopItem.PERSON -> act.peopleChanged()
         }
         save(); requestLayout()
     }
@@ -211,7 +226,9 @@ class DesktopLayout(private val act: HomeActivity) : ViewGroup(act) {
 
     /** Re-flow icons alphabetically (column by column); widgets stay where they are. */
     fun arrange() {
-        val (widgets, icons) = items.partition { it.type == DesktopItem.WIDGET || (it.type == DesktopItem.FILES && isPanel(it)) }
+        val (widgets, icons) = items.partition {
+            it.type == DesktopItem.WIDGET || it.type == DesktopItem.PERSON || (it.type == DesktopItem.FILES && isPanel(it))
+        }
         val sorted = icons.sortedBy { labelOf(it).lowercase() }
         sorted.forEach { it.pos.remove(orient) }
         items = (widgets + sorted).toMutableList()
@@ -221,6 +238,7 @@ class DesktopLayout(private val act: HomeActivity) : ViewGroup(act) {
     private fun labelOf(it: DesktopItem) = when (it.type) {
         DesktopItem.APP -> Apps.get(it.key)?.label ?: ""
         DesktopItem.FILES -> FolderViews.labelOf(it)
+        DesktopItem.PERSON -> PersonItem.LABEL
         else -> it.label ?: ""
     }
 
@@ -380,7 +398,7 @@ class DesktopLayout(private val act: HomeActivity) : ViewGroup(act) {
 
     private fun rectFor(item: DesktopItem): Rect? {
         val p = placed[item.id] ?: return null
-        return cellBounds(p[0], p[1], p[2], p[3], if (item.type == DesktopItem.WIDGET) dp(5) else dp(3))
+        return cellBounds(p[0], p[1], p[2], p[3], if (item.type == DesktopItem.WIDGET || item.type == DesktopItem.PERSON) dp(5) else dp(3))
     }
 
     private fun isShown(item: DesktopItem): Boolean {

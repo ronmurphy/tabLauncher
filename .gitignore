@@ -16,3 +16,4 @@ signing/keystore.properties
 # Design notes kept out of git until the code they describe works, then released with it
 docs/*
 !docs/agent-control.md
+!docs/people-link.md

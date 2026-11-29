@@ -200,7 +200,7 @@ object Backup {
             return items
         }
         val items = items(o.optJSONArray("desktop") ?: JSONArray(),
-            listOf(DesktopItem.APP, DesktopItem.WIDGET, DesktopItem.SHORTCUT, DesktopItem.FOLDER, DesktopItem.FILES))
+            listOf(DesktopItem.APP, DesktopItem.WIDGET, DesktopItem.SHORTCUT, DesktopItem.FOLDER, DesktopItem.FILES, DesktopItem.PERSON))
         Prefs.saveDesktop(items)
         act.repinShortcuts(items)
         // Backups from before the dock have none: the dock stays as it is.
