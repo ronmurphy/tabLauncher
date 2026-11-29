@@ -14,13 +14,12 @@ The release APK is about 1 MB (mostly the bundled Material Symbols font), and it
    **Install**.
 3. Google Play Protect steps in, because TabDesk isn't on the Play Store:
    - **App scan recommended:** tap **Scan app**, which sends TabDesk to Google to check.
-   - **Harmful app blocked** ("This app may be harmful"): tap **More details**, then **Install anyway**. This
-     is what Google's scan says about TabDesk at the moment (checked with version 1.7.0). Play Protect doesn't
-     say why, but TabDesk can do things that harmful apps also do: install its own updates, and, once you set
-     up the helper, run commands through Android's wireless debugging. What TabDesk does with them is all in
-     this repository's source.
-   - **Looks safe:** tap **Install**. If it says it doesn't recognise the app, tap **More details** →
+   - **This app looks safe:** tap **Install**. This is what Google's scan says about TabDesk from version
+     1.7.1 (checked with the 1.7.1 download). If it says it doesn't recognise the app, tap **More details** →
      **Install anyway**.
+   - **Harmful app blocked** ("This app may be harmful"): what the scan said about 1.7.0 and older, which
+     could install their own updates, something harmful apps also do. Tap **More details**, then **Install
+     anyway**. What TabDesk does is all in this repository's source.
 4. Tap **Open** when it has installed (or TabDesk's icon among your apps). Android asks "Set TabDesk as
    your default home app?": choose **TabDesk**, then **Set as default**.
 5. Optional, to have the taskbar show the apps that are running: open TabDesk's icon again (once TabDesk is
