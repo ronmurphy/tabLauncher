@@ -457,6 +457,8 @@ class StartMenu(private val act: HomeActivity) : LinearLayout(act) {
         class Web(val q: String) : Row()
         class Calc(val result: String) : Row()
         class Url(val address: String) : Row()
+        /** "pwa:site": make the site an app, in TabDesk Web Apps. */
+        class Pwa(val address: String) : Row()
     }
 
     /** A–Z bar: one button per first character the visible apps actually start with. */
@@ -609,7 +611,12 @@ class StartMenu(private val act: HomeActivity) : LinearLayout(act) {
         } else {
             val raw = search.text.toString().trim()
             val web = WebAddress.query(raw)
-            if (web != null) {
+            val pwa = WebApps.query(raw)
+            if (pwa != null) {
+                // "pwa:site.com" fills in TabDesk Web Apps, which opens it in Chrome to install.
+                out += if (WebAddress.looksLike(pwa)) Row.Pwa(pwa)
+                    else Row.H("Type a website after pwa:   e.g. pwa:facebook.com")
+            } else if (web != null) {
                 // "web:site.com" opens the site; "web:anything else" searches for it.
                 out += when {
                     web.isEmpty() -> Row.H("Type a website after web:   e.g. web:wikipedia.org")
@@ -679,6 +686,7 @@ class StartMenu(private val act: HomeActivity) : LinearLayout(act) {
             is Row.A -> act.launch(r.app, icon)
             is Row.Web -> webSearch(r.q)
             is Row.Url -> openUrl(r.address)
+            is Row.Pwa -> makeApp(r.address)
             is Row.Calc -> copy(r.result)
             else -> {}
         }
@@ -686,6 +694,11 @@ class StartMenu(private val act: HomeActivity) : LinearLayout(act) {
 
     private fun openUrl(address: String) {
         act.safeStart(Intent(Intent.ACTION_VIEW, Uri.parse(WebAddress.normalize(address))).addCategory(Intent.CATEGORY_BROWSABLE))
+        act.closeStart(false)
+    }
+
+    private fun makeApp(address: String) {
+        act.safeStart(Intent(act, WebAppsActivity::class.java).putExtra(WebAppsActivity.EXTRA_ADDRESS, address))
         act.closeStart(false)
     }
 
@@ -735,6 +748,10 @@ class StartMenu(private val act: HomeActivity) : LinearLayout(act) {
                 is Row.Url -> {
                     h.icon.bitmap = null; h.icon.drawable = Glyph(G.GLOBE, pal.accent); h.icon.dot = false
                     h.label.text = "Open ${row.address}"
+                }
+                is Row.Pwa -> {
+                    h.icon.bitmap = null; h.icon.drawable = Glyph(G.GLOBE, pal.accent); h.icon.dot = false
+                    h.label.text = "Make ${row.address} an app"
                 }
                 is Row.Calc -> {
                     h.icon.bitmap = null; h.icon.drawable = Glyph(G.EQUALS, pal.accent); h.icon.dot = false

@@ -81,9 +81,10 @@ object Apps {
         exec.execute {
             val roles = if (spec.style != Icons.ORIGINAL) Icons.roles(appCtx, refresh = true) else emptyMap()
             val list = la.getActivityList(null, Process.myUserHandle())
-                // TabDesk's own entries aren't apps to launch from here, apart from TabDesk Files and TabDesk Tasks.
+                // TabDesk's own entries aren't apps to launch from here, apart from TabDesk Files, Tasks and Web Apps.
                 .filter { it.componentName.packageName != appCtx.packageName ||
-                    it.componentName.className in setOf(FilesActivity::class.java.name, TasksActivity::class.java.name) }
+                    it.componentName.className in setOf(FilesActivity::class.java.name, TasksActivity::class.java.name,
+                        WebAppsActivity::class.java.name) }
                 .map { info(it, size, spec, roles) }
             main.post {
                 if (my != seq) return@post

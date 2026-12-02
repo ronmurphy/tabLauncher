@@ -123,6 +123,25 @@
             </intent-filter>
         </activity>
 
+        <!-- TabDesk Web Apps: the websites Chrome made into apps, and its shortcuts, in a window of its own. It runs
+             in the home screen's process, which keeps the app list. -->
+        <activity
+            android:name=".WebAppsActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:exported="true"
+            android:icon="@mipmap/ic_webapps"
+            android:label="@string/webapps_name"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:taskAffinity="dev.tabdesk.webapps"
+            android:theme="@style/Theme.TabDesk.Files"
+            android:windowSoftInputMode="adjustResize|stateAlwaysHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <!-- Hands one file to the app the user opens, shares or drags it to from a Folder View (read only). -->
         <provider
             android:name=".FilesProvider"

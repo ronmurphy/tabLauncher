@@ -62,10 +62,12 @@ Your setup is kept either way.
 | **TabDesk Files** (in Start, or a Folder View's long-press menu → Open in TabDesk Files) | tap | a file manager in a window of its own, which floats like any app: places at the left (under ☰ when the window is narrow), with your Folder Views' folders among them; Back, Up, the path (tap a part of it to go there), search in this folder, grid or list, and ⋮ for New folder · Paste here · Select all · sort by name / newest / largest · show hidden files · Put this folder on the desktop or in the dock |
 | A file or folder in TabDesk Files | tap / middle-click / long-press | open it / open it in a floating window / Open · Open in a window · Open with · Share · Select · Copy · Cut · Rename · Delete, and for a folder Put on the desktop · Put in the widget dock. With something selected, taps select more, and the top bar has Select all · Copy · Cut · Share · Delete; **Paste** at the bottom puts what you copied or cut in the folder you're in. Long-press **and move** drags files onto a folder or a Folder View (Move here / Copy here), or into another app, which gets a copy |
 | **TabDesk Tasks** (in Start; needs the helper) | tap an app | what's running, in a window of its own: CPU, memory and battery at the top, then each app's share of the CPU over the last moment and the memory it uses, busiest first (the button at the top right sorts by memory instead). Tap an app for Open · Close its windows · App info (Force stop is there). TabDesk's own row is the home screen, Files and the helper together. Without the helper it says so, with a button to set it up |
+| **TabDesk Web Apps** (in Start) | tap / long-press a web app | websites as apps, in a window of its own. Type a site and tap **Open in Chrome**, then in Chrome tap ⋮ → **Add to Home screen** (newer Chrome: **Install and create shortcut**) → **Install**. Only Chrome can make a website into an app: a small real app that runs on Chrome and shares its sign-ins, so you stay signed in. It shows up in the list by itself, and in Start like any app. **Apps** lists those (Open, Uninstall); **Shortcuts** lists the ones Chrome made a shortcut for instead (Open, Remove), which it does without a Google account on the tablet or for some sites. Long-press one for Open in a window · App info |
 | Start A–Z bar | tap a letter / number | shows only apps starting with it (tap again or Back for all); only characters your apps start with appear |
 | Start search | type, then Enter | opens the top hit, or searches the web |
 | Start search | a sum, e.g. `12*8+4`, `(2+3)^2/4`, `200*15%` | the answer at the top; tap it to copy |
 | Start search | `web:github.com` / `web:pizza near me` | opens the site in your default browser / searches the web |
+| Start search | `pwa:facebook.com` | “Make facebook.com an app”: opens TabDesk Web Apps with the site filled in |
 | Desktop app | drag onto another desktop app | makes a folder of the two; drop more apps onto it to add them |
 | Folder | tap / long-press | open it (tap the name to rename; drag an app out) / Rename · Ungroup · Remove from desktop |
 | Taskbar battery | tap / long-press | Android's notification + quick-settings panel / battery usage |
@@ -270,6 +272,10 @@ adb shell cmd package set-home-activity com.zui.launcher/.drawer.DrawerLauncher
 - `TasksActivity.kt`: TabDesk Tasks, the what's-running window. It runs in the home screen's process (it needs
   the helper connection) but in a task of its own, and asks the helper for a sample every few seconds while
   it's on screen
+- `WebAppsActivity.kt`: TabDesk Web Apps, the window that lists Chrome's web apps and shortcuts, with Add (opens a
+  site in Chrome to install). It runs in the home screen's process, which keeps the app list
+- `WebApps.kt`: what counts as one of Chrome's web apps (`org.chromium.webapk.*`), Chrome's pinned shortcuts, and
+  Start's `pwa:`
 - `Desktop.kt`: snap-to-grid desktop (icons, shortcuts, widgets, Folder Views, the Pixel Person), drag & drop, resize
 - `DesktopItem.kt`: what's on the desktop (apps, shortcuts, widgets, folders, Folder Views, the Pixel Person) and how
   it's saved
@@ -284,7 +290,7 @@ adb shell cmd package set-home-activity com.zui.launcher/.drawer.DrawerLauncher
 - `Windows.kt`: window management through the helper: taskbar tap to minimise / restore, snapping,
   Show desktop, window previews
 - `Folders.kt`: desktop folder popup and menu (drop-to-merge lives in `Desktop.kt`)
-- `Search.kt`: calculator and `web:` handling for Start search
+- `Search.kt`: calculator and `web:` handling for Start search (`pwa:` is in `WebApps.kt`)
 - `Fonts.kt`: Google Fonts download/cache and the font picker
 - `Backup.kt`: export, import (with confirm) and undo of the whole setup
 - `Updates.kt`: checking GitHub for a newer release, downloading and checking its APK, and installing it
