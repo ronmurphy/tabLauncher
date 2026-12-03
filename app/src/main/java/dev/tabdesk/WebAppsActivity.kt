@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.pm.LauncherApps
 import android.content.pm.ShortcutInfo
 import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
@@ -28,9 +29,11 @@ import android.widget.TextView
 import android.window.OnBackInvokedDispatcher
 
 /**
- * TabDesk Web Apps: the websites Chrome made into apps, and Chrome's shortcuts for the ones it couldn't, in a window
- * of its own. Add opens a site in Chrome, where the user taps Install; the new app shows up here by itself, since the
- * list follows the installed apps ([WebApps]). It runs in the home screen's process, which keeps the app list.
+ * TabDesk Web Apps: the websites a browser made into apps or shortcuts, in one list, in a window of its own. Add opens
+ * a site in the browser picked (Chrome or Firefox, the default browser first), where the user taps its menu; the new
+ * one shows up here by itself, since the list follows the installed apps and the desktop's shortcuts ([WebApps]).
+ * Each one says which browser it runs in, and opens in a window or full screen, as its chip says. It runs in the home
+ * screen's process, which keeps the app list.
  */
 class WebAppsActivity : TabActivity() {
     companion object {
@@ -41,18 +44,37 @@ class WebAppsActivity : TabActivity() {
     private sealed class Item {
         class Header(val text: String) : Item()
         class App(val app: AppInfo, val site: String?) : Item()
-        class Short(val info: ShortcutInfo, val icon: Drawable?) : Item()
+        class Short(val info: ShortcutInfo, val icon: Drawable?, val site: String?) : Item()
         class None(val text: String) : Item()
+
+        val label: String get() = when (this) {
+            is App -> app.label
+            is Short -> info.shortLabel?.toString() ?: site ?: "Shortcut"
+            else -> ""
+        }
+        /** Its key in [Prefs.floatApps]. */
+        val key: String get() = when (this) {
+            is App -> app.key
+            is Short -> WebApps.keyOf(info)
+            else -> ""
+        }
+        val browser: WebApps.Browser? get() = when (this) {
+            is App -> WebApps.browserOf(app.pkg)
+            is Short -> WebApps.browserOf(info.`package`)
+            else -> null
+        }
     }
 
     private lateinit var rootView: FrameLayout
     private lateinit var content: LinearLayout
     private lateinit var list: ListView
     private lateinit var field: EditText
+    private lateinit var pickRow: LinearLayout
+    private lateinit var chips: LinearLayout
+    private lateinit var openButton: TextView
     private lateinit var steps: TextView
     private lateinit var stepsMore: TextView
-    private var getChrome: View? = null
-    private lateinit var card: LinearLayout
+    private lateinit var getRow: LinearLayout
     private var items: List<Item> = emptyList()
     private val adapter = Adapter()
     private var themeKey = ""
@@ -122,6 +144,13 @@ class WebAppsActivity : TabActivity() {
             clipToPadding = false
             setPadding(dp(8), 0, dp(8), dp(16))
             addHeaderView(addSection(), null, false)
+            addFooterView(TextView(this@WebAppsActivity).label(pal.textDim, 13f).apply {
+                text = if (canFloat) "Tap one to open it. Its chip says how it opens, here and from Start, the desktop " +
+                    "and the dock: tap the chip to switch. Long-press for more."
+                else "Tap one to open it. Long-press for more."
+                setLineSpacing(0f, 1.1f)
+                setPadding(dp(10), dp(12), dp(10), dp(4))
+            }, null, false)
             adapter = this@WebAppsActivity.adapter
         }
         content.addView(list, llp(MATCH, 0, 1f))
@@ -139,12 +168,11 @@ class WebAppsActivity : TabActivity() {
             WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
     }
 
-    /** "Add a website": the address, Open in Chrome, and what to tap there. */
+    /** "Add a website": the address, which browser makes it, Open in that browser, and what to tap there. */
     private fun addSection(): View {
         val box = linear(this, true) { setPadding(dp(10), dp(14), dp(10), dp(6)) }
         box.addView(TextView(this).label(pal.textDim, 13f, bold = true).apply { text = "Add a website" },
             llp(MATCH, WRAP).apply { bottomMargin = dp(8) })
-        val row = linear(this, false) { gravity = Gravity.CENTER_VERTICAL }
         field = EditText(this).apply {
             hint = "e.g. facebook.com"
             textSize = 16f; setTextColor(pal.text); setHintTextColor(pal.textDim)
@@ -156,64 +184,109 @@ class WebAppsActivity : TabActivity() {
                 if (id == EditorInfo.IME_ACTION_GO || ev?.keyCode == KeyEvent.KEYCODE_ENTER) { add(); true } else false
             }
         }
-        row.addView(field, llp(0, dp(44), 1f))
-        row.addView(overlays.button("Open in Chrome", true) { add() }, llp(WRAP, dp(44)).apply { marginStart = dp(10) })
-        box.addView(row, llp(MATCH, WRAP))
+        box.addView(field, llp(MATCH, dp(44)))
 
-        card = linear(this, true) {
+        pickRow = linear(this, false) { gravity = Gravity.CENTER_VERTICAL }
+        pickRow.addView(TextView(this).label(pal.textDim, 13.5f).apply { text = "Make it with" }, llp(WRAP, WRAP))
+        chips = linear(this, false) { gravity = Gravity.CENTER_VERTICAL }
+        pickRow.addView(chips, llp(WRAP, WRAP))
+        box.addView(pickRow, llp(MATCH, WRAP).apply { topMargin = dp(10) })
+
+        val card = linear(this, true) {
             background = rounded(pal.accentSoft, dpf(12))
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setPadding(dp(14), dp(12), dp(14), dp(10))
         }
+        openButton = overlays.button("Open", true) { add() }
+        card.addView(openButton, llp(WRAP, dp(40)).apply { bottomMargin = dp(10) })
         steps = TextView(this).label(pal.text, 14f, bold = true).apply { setLineSpacing(0f, 1.1f) }
         stepsMore = TextView(this).label(pal.textDim, 13f).apply { setLineSpacing(0f, 1.1f) }
         card.addView(steps, llp(MATCH, WRAP))
         card.addView(stepsMore, llp(MATCH, WRAP).apply { topMargin = dp(2) })
+        getRow = linear(this, false) {}
+        card.addView(getRow, llp(MATCH, WRAP).apply { topMargin = dp(4) })
         box.addView(card, llp(MATCH, WRAP).apply { topMargin = dp(10) })
         return box
     }
 
-    /** Chrome or not: what the card under the address says. */
+    /** The browser that makes the next web app: the one picked last, else the default browser, else the first one. */
+    private fun picked(): WebApps.Browser? {
+        val mine = WebApps.browsers(this)
+        return mine.firstOrNull { it.name == Prefs.webBrowser } ?: mine.firstOrNull()
+    }
+
+    /** The browser chips, and what the card under them says for the browser picked. */
     private fun showSteps() {
-        val chrome = WebApps.chrome(this)
-        getChrome?.let { card.removeView(it) }; getChrome = null
-        if (chrome != null) {
-            // Chrome's menu says "Add to Home screen" in older versions and "Install and create shortcut" in newer ones.
-            steps.text = "In Chrome, tap ⋮ → Add to Home screen (or Install and create shortcut) → Install."
-            stepsMore.text = "The new app shows up here by itself, signed in with Chrome. Chrome needs a Google " +
-                "account on the tablet to make an app; without one, or for some sites, it makes a shortcut instead."
+        val mine = WebApps.browsers(this)
+        val b = picked()
+        chips.removeAllViews()
+        mine.forEach { br ->
+            chips.addView(chip(br.name, br == b, pal.accent, small = false) { Prefs.webBrowser = br.name; showSteps() },
+                llp(WRAP, dp(34)).apply { marginStart = dp(8) })
+        }
+        pickRow.visibility = if (mine.isEmpty()) View.GONE else View.VISIBLE
+        getRow.removeAllViews()
+        if (b != null) {
+            openButton.text = "Open in ${b.name}"
+            openButton.visibility = View.VISIBLE
+            steps.text = b.steps
+            stepsMore.text = b.stepsMore
         } else {
-            steps.text = "Only Chrome can make websites into apps, and it isn't installed."
-            stepsMore.text = "Get Chrome from the Play Store, then come back here."
-            getChrome = overlays.button("Get Chrome", false) {
-                safeStart(Intent(Intent.ACTION_VIEW, Uri.parse(WebApps.GET_CHROME)))
-            }.also { card.addView(it, llp(WRAP, dp(40)).apply { topMargin = dp(4) }) }
+            openButton.visibility = View.GONE
+            steps.text = "Web apps need a browser that makes them (${WebApps.BROWSERS.joinToString(" or ") { it.name }}), " +
+                "and none is installed."
+            stepsMore.text = "Get one from the Play Store, then come back here."
+            WebApps.BROWSERS.forEach { br ->
+                getRow.addView(overlays.button("Get ${br.name}", false) {
+                    safeStart(Intent(Intent.ACTION_VIEW, Uri.parse(br.store)))
+                }, llp(WRAP, dp(40)))
+            }
         }
     }
 
     private fun add() {
+        val b = picked() ?: run { showSteps(); toast("Get Chrome or Firefox first"); return }
         val typed = field.text.toString().trim()
         if (typed.isEmpty()) { toast("Type a website first, like facebook.com"); field.requestFocus(); return }
         val url = WebApps.address(typed) ?: run { toast("That isn't a web address. Try something like facebook.com"); return }
         hideIme()
-        if (!WebApps.openInChrome(this, url)) { showSteps(); toast("Chrome isn't installed") }
+        if (!WebApps.openIn(this, b, url)) { showSteps(); toast("${b.name} isn't installed") }
     }
+
+    /**
+     * A rounded chip: [on] filled softly in [color] with its outline, else an outline in the divider's grey. [small] is
+     * a tag (a web app's browser), not something to tap.
+     */
+    private fun chip(text: String, on: Boolean, color: Int, small: Boolean, onClick: (() -> Unit)? = null) =
+        TextView(this).label(if (on) color else pal.textDim, if (small) 11.5f else 13.5f, bold = true).apply {
+            this.text = text
+            gravity = Gravity.CENTER
+            isSingleLine = true
+            setPadding(dp(if (small) 8 else 14), 0, dp(if (small) 8 else 14), 0)
+            background = rounded(if (on) withAlpha(color, if (pal.dark) 0x30 else 0x1E) else Color.TRANSPARENT,
+                dpf(if (small) 11 else 17), dp(1), if (on) color else pal.divider)
+            if (onClick != null) {
+                setOnClickListener { onClick() }
+                isSelected = on
+            }
+        }
+
+    /** A browser's colour, lighter on a dark theme so it reads. */
+    private fun tint(c: Int) = if (pal.dark) mix(c, Color.WHITE, 0.35f) else c
 
     // ------------------------------------------------------------ the list
 
     private fun refresh() {
         showSteps()
-        val out = ArrayList<Item>()
-        val apps = WebApps.apps()
-        out += Item.Header(if (apps.isEmpty()) "Apps" else "Apps (${apps.size})")
-        if (apps.isEmpty()) out += Item.None("None yet. Add a website above.")
-        apps.forEach { out += Item.App(it, WebApps.siteOf(this, it.pkg)) }
         val la = getSystemService(LauncherApps::class.java)
-        val shortcuts = WebApps.shortcuts(this)
-        if (shortcuts.isNotEmpty()) {
-            out += Item.Header("Shortcuts (${shortcuts.size})")
-            val dpi = resources.displayMetrics.densityDpi
-            shortcuts.forEach { s -> out += Item.Short(s, try { la.getShortcutIconDrawable(s, dpi) } catch (_: Exception) { null }) }
-        }
+        val dpi = resources.displayMetrics.densityDpi
+        val rows = (WebApps.apps().map { Item.App(it, WebApps.siteOf(this, it.pkg)) } +
+            WebApps.shortcuts(this).map { s ->
+                Item.Short(s, try { la.getShortcutIconDrawable(s, dpi) } catch (_: Exception) { null }, WebApps.site(WebApps.urlOf(s)))
+            }).sortedBy { it.label.lowercase() }
+        val out = ArrayList<Item>()
+        out += Item.Header(if (rows.isEmpty()) "Your web apps" else "Your web apps (${rows.size})")
+        if (rows.isEmpty()) out += Item.None("None yet. Add a website above.")
+        out += rows
         items = out
         adapter.notifyDataSetChanged()
     }
@@ -239,58 +312,87 @@ class WebAppsActivity : TabActivity() {
             setPadding(dp(10), dp(if (header) 16 else 4), dp(10), dp(6))
         }
 
+    /** Whether [it] opens in a window. */
+    private fun floats(it: Item) = canFloat && it.key in Prefs.floatApps
+
+    /** One web app: its icon, name, browser and site, how it opens (a chip that switches it), and Uninstall or Remove. */
     private inner class RowView : LinearLayout(this@WebAppsActivity) {
         val img = ImageView(context)
         val name = TextView(context).label(pal.text, 15f, bold = true).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
+        val line = linear(context, false) { gravity = Gravity.CENTER_VERTICAL }
         val info = TextView(context).label(pal.textDim, 12.5f).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
-        val open = overlays.button("Open", false) { item?.let { openItem(it, inWindow = false) } }
+        val mode = FrameLayout(context)
         val remove = overlays.button("", false) { item?.let { removeItem(it) } }
         var item: Item? = null
 
         init {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(60)
-            setPadding(dp(10), dp(6), dp(6), dp(6))
+            minimumHeight = dp(62)
+            setPadding(dp(10), dp(6), dp(4), dp(6))
             background = rippleBg(pal.ripple, dpf(12))
             addView(img, llp(dp(40), dp(40)))
             addView(linear(context, true) {
                 addView(name, llp(MATCH, WRAP))
-                addView(info, llp(MATCH, WRAP))
+                addView(line, llp(MATCH, WRAP).apply { topMargin = dp(3) })
             }, llp(0, WRAP, 1f).apply { marginStart = dp(12); marginEnd = dp(8) })
-            addView(open, llp(WRAP, dp(38)))
-            addView(remove, llp(WRAP, dp(38)))
-            setOnClickListener { item?.let { openItem(it, inWindow = false) } }
+            addView(mode, llp(WRAP, WRAP))
+            addView(remove, llp(WRAP, dp(38)).apply { marginStart = dp(2) })
+            setOnClickListener { item?.let { openItem(it) } }
             setOnLongClickListener { item?.let { itemMenu(it, this) }; true }
         }
 
         fun bind(it: Item) {
             item = it
+            name.text = it.label
+            val b = it.browser
+            line.removeAllViews()
+            if (b != null) line.addView(chip(b.name, true, tint(b.color), small = true), llp(WRAP, dp(20)).apply { marginEnd = dp(6) })
+            line.addView(info, llp(0, WRAP, 1f))
             when (it) {
                 is Item.App -> {
                     img.setImageDrawable(BitmapDrawable(resources, it.app.icon))
-                    name.text = it.app.label
-                    info.text = listOfNotNull(it.site, "Installed by Chrome").joinToString("  ·  ")
+                    info.text = it.site ?: "Web app"
                     remove.text = "Uninstall"
                 }
                 is Item.Short -> {
                     img.setImageDrawable(it.icon)
-                    name.text = it.info.shortLabel ?: "Shortcut"
-                    info.text = "A shortcut from Chrome: opens in Chrome"
+                    info.text = it.site ?: "Shortcut"
                     remove.text = "Remove"
                 }
                 else -> {}
             }
+            bindMode(it)
+        }
+
+        /** The "In a window" / "Full screen" chip; a tap switches it, for here, Start, the desktop and the dock. */
+        fun bindMode(it: Item) {
+            mode.removeAllViews()
+            if (!canFloat) return
+            val on = floats(it)
+            mode.addView(chip(if (on) "In a window" else "Full screen", on, pal.accent, small = false) {
+                Prefs.floatApps = if (on) Prefs.floatApps - it.key else Prefs.floatApps + it.key
+                bindMode(it)
+            }.apply {
+                contentDescription = "${it.label} opens ${if (on) "in a window" else "full screen"}. Tap to switch."
+            }, flp(WRAP, dp(32), Gravity.CENTER_VERTICAL))
         }
     }
 
-    private fun openItem(it: Item, inWindow: Boolean) {
+    /** Opens [it] in a window or full screen ([window]; as its chip says unless given). */
+    private fun openItem(it: Item, window: Boolean = floats(it)) {
         val la = getSystemService(LauncherApps::class.java)
-        val opts = if (inWindow && canFloat) floatingOptions() else null
+        val inWindow = window && canFloat
+        // A web app's own window can't be dragged on ZUI: open its page in a window of TabDesk's instead.
+        if (inWindow) when (it) {
+            is Item.App -> if (WebApps.openInWindow(this, it.app)) return
+            is Item.Short -> { if (!WebApps.openInWindow(this, it.info)) toast("Can't open it"); return }
+            else -> {}
+        }
         try {
             when (it) {
-                is Item.App -> la.startMainActivity(it.app.component, it.app.user, null, opts)
-                is Item.Short -> la.startShortcut(it.info, null, opts)
+                is Item.App -> la.startMainActivity(it.app.component, it.app.user, null, if (inWindow) floatingOptions() else null)
+                is Item.Short -> la.startShortcut(it.info, null, null)
                 else -> {}
             }
         } catch (_: Exception) { toast("Can't open it") }
@@ -302,7 +404,8 @@ class WebAppsActivity : TabActivity() {
             is Item.App -> safeStart(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", it.app.pkg, null)))
             is Item.Short -> {
                 WebApps.removeShortcut(this, it.info)
-                toast("Removed ${it.info.shortLabel ?: "the shortcut"}")
+                Prefs.floatApps = Prefs.floatApps - it.key
+                toast("Removed ${it.label}")
                 refresh()
             }
             else -> {}
@@ -311,21 +414,20 @@ class WebAppsActivity : TabActivity() {
 
     private fun itemMenu(it: Item, v: View) {
         val entries = ArrayList<MenuEntry>()
-        entries += MenuEntry("Open", icon = SymbolDrawable(this, "open_in_new", pal.text)) { openItem(it, inWindow = false) }
-        if (canFloat) entries += MenuEntry("Open in a window", G.RESTORE) { openItem(it, inWindow = true) }
+        entries += MenuEntry("Open", icon = SymbolDrawable(this, "open_in_new", pal.text)) { openItem(it) }
+        if (canFloat) entries += if (floats(it)) MenuEntry("Open full screen", G.MONITOR) { openItem(it, window = false) }
+            else MenuEntry("Open in a window", G.RESTORE) { openItem(it, window = true) }
         when (it) {
             is Item.App -> {
                 entries += MenuEntry("App info", icon = SymbolDrawable(this, "info", pal.text)) {
                     safeStart(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${it.app.pkg}")))
                 }
+                entries += MenuEntry("Change icon", G.IMAGE) { dev.tabdesk.icons.WebAppIcon.choose(this, it.app) }
                 entries += MenuEntry("Uninstall", G.TRASH) { removeItem(it) }
-                overlays.menu(v.rectIn(rootView), entries, it.app.label)
             }
-            is Item.Short -> {
-                entries += MenuEntry("Remove", G.TRASH) { removeItem(it) }
-                overlays.menu(v.rectIn(rootView), entries, it.info.shortLabel ?: "Shortcut")
-            }
+            is Item.Short -> entries += MenuEntry("Remove", G.TRASH) { removeItem(it) }
             else -> {}
         }
+        overlays.menu(v.rectIn(rootView), entries, it.label)
     }
 }

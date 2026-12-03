@@ -262,10 +262,14 @@ object Icons {
             // only if it was picked for this app, and then as it is.
             val packMask = packIcon?.let { if (oneColour(it)) normalise(it, size, frac, solidOk = false) else null }
             if (packIcon != null && packMask == null && pickedPack != null) return Bitmap.createScaledBitmap(packIcon, size, size, true)
+            // A web app has no one-colour version of its icon, and its name says little about it (Facebook's isn't
+            // a chat app): the shape inside its own icon is drawn instead, else its first letter.
+            val web = WebApps.isWebApk(pkg)
             val mask = picked?.let { symbolMask(ctx, it, fill, t, size, frac) }
                 ?: packMask
                 ?: monochrome(d, t)?.let { normalise(it, size, frac, solidOk = false) }
-                ?: suggest(pkg, label, ai, roles)?.let { symbolMask(ctx, it, fill, t, size, frac) }
+                ?: (if (web) traced(d, t)?.let { normalise(it, size, frac, solidOk = true) } else null)
+                ?: (if (web) null else suggest(pkg, label, ai, roles)?.let { symbolMask(ctx, it, fill, t, size, frac) })
                 ?: letterMask(label, t, size, frac * 0.8f)
                 ?: return own
             val seed = pkg.hashCode()
@@ -321,6 +325,18 @@ object Icons {
         m.setBounds(0, 0, t, t)
         m.colorFilter = PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN)
         m.draw(Canvas(b))
+        return b
+    }
+
+    /** The shape inside an app's full-colour icon ([IconTrace]), drawn at [t]; null if there's none clear. */
+    private fun traced(d: Drawable, t: Int): Bitmap? {
+        val b = Bitmap.createBitmap(t, t, Bitmap.Config.ARGB_8888)
+        val icon = d.constantState?.newDrawable()?.mutate() ?: d
+        icon.setBounds(0, 0, t, t)
+        icon.draw(Canvas(b))
+        val px = IntArray(t * t); b.getPixels(px, 0, t, 0, 0, t, t)
+        val m = IconTrace.mask(px, t, t) ?: return null
+        b.setPixels(m, 0, t, 0, 0, t, t)
         return b
     }
 

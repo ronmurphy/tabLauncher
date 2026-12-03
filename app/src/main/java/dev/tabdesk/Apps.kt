@@ -88,9 +88,13 @@ object Apps {
                 .map { info(it, size, spec, roles) }
             main.post {
                 if (my != seq) return@post
+                val had = if (loaded) byKey.keys else null
                 byKey = list.associateBy { it.key }
                 all = list
                 loaded = true
+                // A web app just made (not one TabDesk only now sees, after it started): ask which icon it gets.
+                if (had != null) list.filter { WebApps.isWebApk(it.pkg) && it.key !in had &&
+                    System.currentTimeMillis() - it.installed < 10 * 60_000L }.forEach { WebAppIcon.added(it.key) }
                 resort()
             }
         }
@@ -157,6 +161,16 @@ object Apps {
             val a = activity(app)
             val roles = Icons.roles(appCtx)
             val out = specs.map { s -> a?.let { drawIcons(it, iconSize(), s, roles, choice).first } }
+            main.post { done(out) }
+        }
+    }
+
+    /** [app] drawn with each of [choices] (Prefs.iconOf's values; null = automatic), off the main thread. */
+    fun previewChoices(app: AppInfo, choices: List<String?>, done: (List<Bitmap?>) -> Unit) {
+        previewExec.execute {
+            val a = activity(app)
+            val roles = Icons.roles(appCtx)
+            val out = choices.map { c -> a?.let { drawIcons(it, iconSize(), Icons.spec, roles, c).first } }
             main.post { done(out) }
         }
     }

@@ -36,6 +36,26 @@ class WebAppsTest {
     }
 
     @Test
+    fun eachWebAppSaysItsBrowser() {
+        assertEquals("Chrome", WebApps.browserOf("org.chromium.webapk.a1b2c3d4e5f6")?.name)
+        assertEquals("Chrome", WebApps.browserOf("com.chrome.beta")?.name)
+        assertEquals("Firefox", WebApps.browserOf("org.mozilla.firefox")?.name)
+        assertEquals("Firefox", WebApps.browserOf("org.mozilla.fenix")?.name)
+        assertNull(WebApps.browserOf("org.mozilla.focus"))
+        assertNull(WebApps.browserOf("com.example.app"))
+    }
+
+    @Test
+    fun aFirefoxWebAppsShortcutIsNamedByItsAddress() {
+        assertEquals("https://mastodon.social/home", WebApps.urlOfId("https://mastodon.social/home"))
+        assertEquals("mastodon.social", WebApps.site(WebApps.urlOfId("https://mastodon.social/home")))
+        // A plain shortcut's name is a random id, and a browser's own shortcuts have names like these.
+        assertNull(WebApps.urlOfId("0f8fad5b-d9cb-469f-a165-70867728950e"))
+        assertNull(WebApps.urlOfId("open_new_tab"))
+        assertNull(WebApps.urlOfId("https://"))
+    }
+
+    @Test
     fun onlyWebAddressesAreOpenedInChrome() {
         assertEquals("https://facebook.com", WebApps.address(" facebook.com "))
         assertEquals("http://192.168.1.10:8080", WebApps.address("http://192.168.1.10:8080"))

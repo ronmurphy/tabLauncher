@@ -142,6 +142,17 @@
             </intent-filter>
         </activity>
 
+        <!-- A web app in a floating window TabDesk makes (so it can be dragged on ZUI), with the page in the browser
+             that made it as a Custom Tab on top, in the same task. One window per page. -->
+        <activity
+            android:name=".WebWindowActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:documentLaunchMode="intoExisting"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:taskAffinity="dev.tabdesk.webwindow"
+            android:theme="@style/Theme.TabDesk.Files" />
+
         <!-- Hands one file to the app the user opens, shares or drags it to from a Folder View (read only). -->
         <provider
             android:name=".FilesProvider"

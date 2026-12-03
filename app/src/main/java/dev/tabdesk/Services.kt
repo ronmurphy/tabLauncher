@@ -74,6 +74,7 @@ class PinActivity : Activity() {
                     Prefs.saveDesktop(items)
                     Prefs.desktopRev = Prefs.desktopRev + 1
                 }
+                WebApps.pinned(si)
             }
         }
         finish()

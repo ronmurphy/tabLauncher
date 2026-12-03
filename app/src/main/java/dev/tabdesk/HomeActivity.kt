@@ -168,6 +168,7 @@ class HomeActivity : TabActivity() {
         Customize.refreshIf(this, Customize.HELPER)
         Updates.resumed(this)
         FolderViews.resumed(this)
+        WebAppIcon.askPending(this)     // a web app made while the desktop was out of sight
     }
 
     override fun onPause() {
@@ -337,6 +338,7 @@ class HomeActivity : TabActivity() {
         desktop.refreshApps()
         if (startMenu.isOpen) startMenu.refresh()
         widgets.cleanup(desktop.widgetIds() + dock.widgetIds())
+        if (started) WebAppIcon.askPending(this)
     }
 
     fun onBadgesChanged() {
@@ -439,6 +441,11 @@ class HomeActivity : TabActivity() {
 
     /** Open [app] in a floating (freeform) window. */
     fun launchFloating(app: AppInfo) {
+        // A web app's own window can't be dragged on ZUI: open its page in a window of TabDesk's instead.
+        if (WebApps.isWebApk(app.pkg) && WebApps.openInWindow(this, app)) {
+            if (startMenu.isOpen) main.postDelayed({ closeStart(false) }, 300)
+            return
+        }
         try { la.startMainActivity(app.component, app.user, null, floatingOptions()) } catch (e: Exception) { toast("Can't open ${app.label}") }
         if (startMenu.isOpen) main.postDelayed({ closeStart(false) }, 300)
     }
@@ -483,6 +490,11 @@ class HomeActivity : TabActivity() {
     fun launchShortcut(item: DesktopItem, from: View?) {
         val pkg = item.key.substringBefore('/')
         val id = item.key.substringAfter('/')
+        // A web app's shortcut set (in Web Apps) to open in a window.
+        if (canFloat && item.key in Prefs.floatApps) {
+            val s = WebApps.shortcut(this, pkg, id)
+            if (s != null && WebApps.openInWindow(this, s)) return
+        }
         try { la.startShortcut(pkg, id, from?.screenRect(), null, android.os.Process.myUserHandle()) }
         catch (e: Exception) { toast("Shortcut unavailable") }
     }

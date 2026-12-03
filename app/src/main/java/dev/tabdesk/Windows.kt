@@ -31,14 +31,19 @@ internal object Windows {
 
     val available get() = HelperClient.connected
 
-    /**
-     * Every open window but TabDesk's own, front to back as Recents orders them. (Their "last active" times don't
-     * follow: a window brought to the front by TabDesk keeps its old one.)
-     */
-    private fun open() = HelperClient.tasks.filter { it.running && it.pkg != ME }
+    /** TabDesk's own screens that are windows of their own, with a taskbar button, as other apps' are. */
+    private val OWN_WINDOWS = setOf(FilesActivity::class.java.name, TasksActivity::class.java.name,
+        WebAppsActivity::class.java.name, WebWindowActivity::class.java.name)
 
-    /** An app's open windows, front to back. */
-    fun of(pkg: String): List<HelperClient.Task> = open().filter { it.pkg == pkg }
+    /**
+     * Every open window, front to back as Recents orders them: other apps' and TabDesk's own windows (Files, Tasks,
+     * Web Apps, a web app's), not its home screen. (Their "last active" times don't follow: a window brought to the
+     * front by TabDesk keeps its old one.)
+     */
+    private fun open() = HelperClient.tasks.filter { it.running && (it.pkg != ME || it.cls in OWN_WINDOWS) }
+
+    /** An app's open windows, front to back. A web app's include TabDesk's windows showing it ([WebWindowActivity]). */
+    fun of(app: AppInfo): List<HelperClient.Task> = open().filter { it.isOf(app) }
 
     /** The window in use: the focused one, or else the frontmost on screen. */
     private fun top(): HelperClient.Task? {
@@ -53,12 +58,12 @@ internal object Windows {
      */
     fun tap(act: HomeActivity, app: AppInfo, anchor: View): Boolean {
         if (!available) return false
-        val mine = of(app.pkg)
+        val mine = of(app)
         if (mine.isEmpty()) return false
         if (mine.size > 1) {
             when {
-                Previews.showing(app.pkg) -> Previews.pin()     // the pointer opened them: keep them
-                !Previews.justClosed(app.pkg) -> Previews.show(act, app, anchor, sticky = true)
+                Previews.showing(app.key) -> Previews.pin()     // the pointer opened them: keep them
+                !Previews.justClosed(app.key) -> Previews.show(act, app, anchor, sticky = true)
             }
             return true
         }
@@ -226,7 +231,7 @@ internal object Windows {
     fun menuEntries(act: HomeActivity, app: AppInfo): List<MenuEntry> {
         if (!available) return emptyList()
         before.keys.retainAll(open().map { it.id }.toSet())
-        val t = of(app.pkg).firstOrNull() ?: return emptyList()
+        val t = of(app).firstOrNull() ?: return emptyList()
         val e = ArrayList<MenuEntry>()
         e += if (t.visible) MenuEntry("Minimise", G.MINIMISE) { HelperClient.minimise(t.id) }
             else MenuEntry("Restore", G.WINDOW) { HelperClient.front(t.id) }
@@ -270,9 +275,9 @@ internal object Previews {
 
     private val shown get() = overlay != null || popup != null
 
-    fun showing(pkg: String) = shown && showingFor == pkg
+    fun showing(key: String) = shown && showingFor == key
 
-    fun justClosed(pkg: String) = closedFor == pkg && SystemClock.uptimeMillis() - closedAt < 700
+    fun justClosed(key: String) = closedFor == key && SystemClock.uptimeMillis() - closedAt < 700
 
     /** Keeps previews the pointer opened, as if a tap had opened them: clicked on their button. */
     fun pin() { sticky = true }
@@ -282,8 +287,8 @@ internal object Previews {
         pending?.let { main.removeCallbacks(it) }; pending = null
         if (!on) { if (!sticky) main.postDelayed(hideSoon, 300); return }
         main.removeCallbacks(hideSoon)
-        if (!Windows.available || Windows.of(app.pkg).isEmpty()) { if (!sticky) hide(); return }
-        if (showing(app.pkg)) return
+        if (!Windows.available || Windows.of(app).isEmpty()) { if (!sticky) hide(); return }
+        if (showing(app.key)) return
         // Already showing another app's: switch at once, as the pointer moves along the taskbar.
         val r = Runnable { pending = null; show(act, app, anchor, sticky = false) }
         pending = r
@@ -292,7 +297,7 @@ internal object Previews {
 
     fun show(act: HomeActivity, app: AppInfo, anchor: View, sticky: Boolean) {
         hide()
-        val windows = Windows.of(app.pkg)
+        val windows = Windows.of(app)
         if (windows.isEmpty() || !anchor.isAttachedToWindow) return
         cache.keys.retainAll(HelperClient.tasks.map { it.id }.toSet())
         val pal = act.pal
@@ -371,7 +376,7 @@ internal object Previews {
         val screen = act.windowManager.currentWindowMetrics.bounds
         val x = (a.centerX() - w / 2).coerceIn(act.dp(8), maxOf(act.dp(8), screen.width() - w - act.dp(8)))
         val y = maxOf(act.dp(8), a.top - h - act.dp(8))
-        showingFor = app.pkg; this.sticky = sticky
+        showingFor = app.key; this.sticky = sticky
 
         if (Windows.canDrawAbove(act)) {
             // Room around the card for its shadow.

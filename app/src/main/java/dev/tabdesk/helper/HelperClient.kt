@@ -14,6 +14,8 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Base64
 import android.util.Log
+import dev.tabdesk.WebApps
+import dev.tabdesk.WebWindowActivity
 import dev.tabdesk.AppInfo
 import java.io.BufferedReader
 import java.io.File
@@ -51,8 +53,15 @@ internal object HelperClient {
          * Whether this is a window of [app]. Another app's task counts by its package, whatever screen of the app it
          * was opened at; TabDesk's own windows (Files, Tasks) share one package, so for those the activity decides.
          */
-        fun isOf(app: AppInfo?) = app != null && pkg == app.pkg &&
-            (cls == null || pkg != ownPackage || cls == app.component.className)
+        fun isOf(app: AppInfo?): Boolean {
+            if (app == null) return false
+            if (owner != pkg) return owner == app.pkg
+            return pkg == app.pkg && (cls == null || pkg != ownPackage || cls == app.component.className)
+        }
+
+        /** The app this window counts as: for TabDesk's own window of a web app, that web app; else [pkg]. */
+        val owner: String
+            get() = if (pkg == ownPackage && cls == WebWindowActivity::class.java.name) WebApps.appOfWindow(id) ?: pkg else pkg
     }
 
     /** The tasks in Recents as the helper last reported them, newest first; empty when it isn't connected. */

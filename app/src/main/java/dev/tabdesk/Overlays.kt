@@ -55,15 +55,16 @@ class Overlays(private val act: TabActivity) : FrameLayout(act) {
     }
 
     /** [frame]: where the content goes exactly, in screen coordinates (e.g. the widget dock); else by [anchor]. */
+    /** [modal]: a tap outside doesn't close it (a question that needs its own buttons). */
     inner class Layer(val content: View, private val anchor: Rect?, val dim: Boolean, val onDismiss: (() -> Unit)?,
-                      private val frame: (() -> Rect)? = null) : FrameLayout(act) {
+                      private val frame: (() -> Rect)? = null, private val modal: Boolean = false) : FrameLayout(act) {
         private val imeNow get() = if (above != null && parent === above) aboveIme else ime
         private val topNow get() = if (above != null && parent === above) max(bars.top, aboveTop) else bars.top
 
         init {
             setBackgroundColor(if (dim) pal.scrim else 0)
             isClickable = true
-            setOnClickListener { dismiss(this) }
+            setOnClickListener { if (!modal) dismiss(this) }
             content.isClickable = true
             addView(content)
         }
@@ -203,7 +204,7 @@ class Overlays(private val act: TabActivity) : FrameLayout(act) {
     }
 
     fun show(content: View, anchor: Rect? = null, dim: Boolean = false, onDismiss: (() -> Unit)? = null,
-             aboveWindows: Boolean = false, frame: (() -> Rect)? = null): Layer {
+             aboveWindows: Boolean = false, frame: (() -> Rect)? = null, modal: Boolean = false): Layer {
         if (content.layoutParams == null) content.layoutParams = LayoutParams(WRAP, WRAP)
         // Dialogs too: one under a floating window couldn't be seen or used.
         val host = if (aboveWindows || dim) aboveHost() else null
@@ -211,7 +212,7 @@ class Overlays(private val act: TabActivity) : FrameLayout(act) {
         val at = if (host != null && anchor != null) Rect(anchor).apply {
             val o = IntArray(2).also { getLocationOnScreen(it) }; offset(o[0], o[1])
         } else anchor
-        val layer = Layer(content, at, dim, onDismiss, frame)
+        val layer = Layer(content, at, dim, onDismiss, frame, modal)
         (host ?: this).addView(layer, LayoutParams(MATCH, MATCH))
         stack += layer
         content.alpha = 0f; content.scaleX = 0.96f; content.scaleY = 0.96f

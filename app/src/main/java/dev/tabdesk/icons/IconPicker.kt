@@ -44,7 +44,9 @@ fun HomeActivity.showIconPicker(app: AppInfo) {
         setOnClickListener { choose(value) }
     }
     val automaticIsOwn = Icons.spec.style == Icons.ORIGINAL && Icons.spec.pack == null && Icons.spec.effect == IconEffects.NONE
-    top.addView(option(if (automaticIsOwn) "App's own icon" else "Automatic", Apps.preview(app, null), choice == null, null),
+    // A web app's automatic icon is the shape in its own icon, traced (WebAppIcon asks the same when it's made).
+    val automatic = if (WebApps.isWebApk(app.pkg)) "In your style" else "Automatic"
+    top.addView(option(if (automaticIsOwn) "App's own icon" else automatic, Apps.preview(app, null), choice == null, null),
         llp(WRAP, WRAP).apply { marginEnd = dp(8) })
     if (!automaticIsOwn) top.addView(option("App's own icon", Apps.preview(app, Icons.OWN), choice == Icons.OWN, Icons.OWN))
     card.addView(top, llp(MATCH, WRAP).apply { bottomMargin = dp(10) })

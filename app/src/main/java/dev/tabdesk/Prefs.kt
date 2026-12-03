@@ -230,6 +230,33 @@ object Prefs {
         sp.edit().putStringSet("hidden", HashSet(hiddenCache)).apply()
     }
 
+    /**
+     * Which web app each of TabDesk's web app windows ([WebWindowActivity]) shows: "taskId:package" entries, so the
+     * taskbar gives the window that app's button. Task ids don't survive a restart, so old entries do no harm.
+     */
+    var webWindows: Set<String>
+        get() = sp.getStringSet("webWindows", null) ?: emptySet()
+        set(v) = sp.edit().putStringSet("webWindows", HashSet(v)).apply()
+
+    /**
+     * The addresses of browsers' web-app shortcuts that TabDesk knows (Android doesn't show a shortcut's address to a
+     * launcher): "pkg/id" → the site Web Apps opened in that browser just before it made the shortcut.
+     */
+    var webShortcutUrls: Map<String, String>
+        get() = try { JSONObject(sp.getString("webShortcutUrls", "{}")!!).let { o -> o.keys().asSequence().associateWith { o.getString(it) } } }
+            catch (_: Exception) { emptyMap() }
+        set(v) = sp.edit().putString("webShortcutUrls", JSONObject(v).toString()).apply()
+
+    /** The site Web Apps last opened in a browser to make into a web app: "pkg\nurl\nmillis"; null when none. */
+    var webAdding: String?
+        get() = sp.getString("webAdding", null)
+        set(v) = sp.edit().putString("webAdding", v).apply()
+
+    /** The browser Web Apps last made a web app with, by name ("Chrome"); null: the default browser. */
+    var webBrowser: String?
+        get() = sp.getString("webBrowser", null)
+        set(v) = sp.edit().putString("webBrowser", v).apply()
+
     /** Bumped whenever something outside HomeActivity (PinActivity) edits the desktop. */
     var desktopRev: Int
         get() = sp.getInt("desktopRev", 0)
