@@ -140,9 +140,15 @@ object Helper {
             (field(t, "topActivity") as? ComponentName)?.packageName ?: component.packageName)
     }
 
+    /** The user whose apps are on screen: 0 on most tablets, 10 on Amazon's, where user 0 is a hidden system user. */
+    private val user: Int by lazy {
+        try { android.app.ActivityManager::class.java.getMethod("getCurrentUser").invoke(null) as Int }
+        catch (e: Throwable) { Log.w(TAG, "current user: ${e.cause ?: e}"); 0 }
+    }
+
     private fun recentTasks(): List<Any> {
         val slice = atm.javaClass.getMethod("getRecentTasks", int, int, int)
-            .invoke(atm, 50, 2 /* RECENT_IGNORE_UNAVAILABLE */, 0 /* user */)!!
+            .invoke(atm, 50, 2 /* RECENT_IGNORE_UNAVAILABLE */, user)!!
         return (slice.javaClass.getMethod("getList").invoke(slice) as List<*>).filterNotNull()
     }
 
