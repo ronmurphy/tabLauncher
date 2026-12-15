@@ -126,9 +126,11 @@ internal object Setup {
         val p = app.packageName
         val dots = android.content.ComponentName(app, DotsService::class.java).flattenToShortString()
         val script = listOf(
-            "pm grant $p android.permission.WRITE_SECURE_SETTINGS" to "secure",   // switch wireless debugging on itself
+            // pm and appwidget need the user named: on tablets where the user isn't 0 (Amazon's, with a hidden system
+            // user 0), pm grant without it says "package not found". "--user current" crashes on some tablets.
+            "pm grant --user $(am get-current-user) $p android.permission.WRITE_SECURE_SETTINGS" to "secure",  // switch wireless debugging on itself
             "appops set $p GET_USAGE_STATS allow" to "usage",                      // recent apps on the taskbar
-            "appwidget grantbind --package $p --user $(am get-current-user)" to "widgets",  // add widgets without asking ("--user current" crashes on some tablets)
+            "appwidget grantbind --package $p --user $(am get-current-user)" to "widgets",  // add widgets without asking
             "cmd notification allow_listener $dots" to "dots",                     // notification dots
             // Lets the user turn on double-tap to lock. Restricted settings arrived in Android 13.
             if (Build.VERSION.SDK_INT >= 33) "appops set $p ACCESS_RESTRICTED_SETTINGS allow" to "restricted" else null,
